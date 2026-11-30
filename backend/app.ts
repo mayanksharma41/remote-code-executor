@@ -175,6 +175,7 @@ export function createApp(prisma: SubmissionDatabase, verifyOwner: VerifySubmiss
 
       const submission = await prisma.submission.findUnique({
         where: { id, userId: res.locals.submissionOwner as string },
+        select: { id: true, problemId: true, status: true, language: true, createdAt: true },
       });
 
       if (!submission) {
@@ -185,7 +186,9 @@ export function createApp(prisma: SubmissionDatabase, verifyOwner: VerifySubmiss
 
       return res.status(200).json({
         submissionId: submission.id,
+        problemId: submission.problemId,
         status: submission.status,
+        isFinal: submission.status !== "PENDING" && submission.status !== "PROCESSING",
         language: submission.language,
         createdAt: submission.createdAt,
       });

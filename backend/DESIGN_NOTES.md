@@ -1,16 +1,37 @@
-# Backend design notes
+# Backend design and API contract
 
-## Phase 1 · Submission API baseline
+## Architecture and decisions
 
-The Express app factory accepts a database client so HTTP tests can bind to a random loopback port and exercise the existing submission routes. The entry point creates Prisma, starts the server, and handles shutdown. The route paths, response bodies, and transaction logic were carried over from the original entry point.
+- **Application boundary.** `index.ts` configures Prisma, starts Express, and handles shutdown. `createApp` accepts the database and token verifier so HTTP tests can exercise the routes with controlled dependencies.
+- **Submission and outbox.** Validate required fields and supported languages first, then look up the problem and insert the `PENDING` submission and `SUBMISSION_CREATED` event in one PostgreSQL transaction. This prevents partial writes and keeps Redis availability out of the POST request. The worker publishes the event to BullMQ using the submission ID as the job ID, claims the row using a renewable lease, runs Docker test cases, and saves the verdict under that lease.
+- **Catalog.** Use bounded offset pagination with a stable ID order and one extra row to detect a next page. This gives the frontend a simple list with small responses and supports a separate detail request.
+- **Identity.** Use Auth0 user access tokens so sign-in and credential management live with the identity provider. The backend uses `jose` to verify RS256 signatures against the configured issuer's public keys and checks issuer, API audience, expiry, and subject. The verified issuer and subject identify the owner. A caller-supplied `userId` has no effect. The status lookup matches both ID and owner, with the same 404 response for an absent or inaccessible row.
+- **Case visibility.** The public detail query selects input and expected output only for cases explicitly marked public. Order examples by configured position, then by ID to break ties. Hidden cases participate in judging, and their input, output, and metadata stay outside the API.
+- **Results.** Clients poll the owner-only status endpoint. Derive `isFinal` from stored status so the API needs no second result field in storage. This supports old and new verdict rows with the same logic. Streaming and detailed verdicts require separate persistence and visibility decisions.
 
-- **Verified:** Five HTTP tests passed, covering submission creation, invalid input, status lookup, unknown submission IDs, and a simulated outbox failure.
-- **Verified:** On the developer's Mac, all eight migrations applied to disposable PostgreSQL and all six backend tests passed with 24 assertions. A real foreign-key failure rolled back the submission, while a successful request committed both rows.
+## API
 
-### How to explain this
+Public routes support anonymous access. Submission routes require `Authorization: Bearer <access-token>`. Route-generated errors use a JSON body of the form `{ "error": "message" }`.
 
-1. The app factory accepts a database client so the existing HTTP routes can be tested independently.
-2. The server entry point configures Prisma and manages startup and shutdown.
-3. HTTP tests cover submission creation, validation, status lookup, and failure responses.
-4. A disposable PostgreSQL test confirms that submission and outbox writes commit together.
-5. The same test confirms that an outbox insert failure rolls back the submission.
+| Route | Request | Success body | Route errors |
+| --- | --- | --- | --- |
+| `GET /api/problems` | Optional decimal `limit` (1–100, default 20) and nonnegative `offset` (default 0) | `200` with `{ problems: [{ id, title }], nextOffset }`. `nextOffset` is a number or `null`. | `400` invalid pagination, `500` internal error |
+| `GET /api/problems/:id` | Problem ID in the path | `200` with `{ id, title, statement, timeLimitMs, memoryLimitMb, examples: [{ input, expectedOutput }] }`. With no public cases, `examples` is empty. | `404` problem unavailable, `500` internal error |
+| `POST /api/submission` | JSON `{ problemId, code, language }`. Each field is a nonblank string. Languages are C++, Python, or JavaScript using `CPP`, `PYTHON`, or `JAVASCRIPT`, case insensitive. Code is saved as supplied. | `202` with `{ message, submissionId, status: "PENDING" }`. | `400` invalid fields or language, `401` unauthorized, `404` problem unavailable, `500` internal error |
+| `GET /api/submission/:id` | Submission ID in the path | `200` with `{ submissionId, problemId, status, isFinal, language, createdAt }`. `createdAt` is an ISO 8601 string. | `400` invalid ID parameter, `401` unauthorized, `404` submission unavailable, `500` internal error |
+
+Stop polling when `isFinal` is true. The active states are `PENDING` and `PROCESSING`. Final verdicts are `ACCEPTED`, `WRONG_ANSWER`, `TIME_LIMIT_EXCEEDED`, `MEMORY_LIMIT_EXCEEDED`, `OUTPUT_LIMIT_EXCEEDED`, `COMPILATION_ERROR`, `RUNTIME_ERROR`, and `SYSTEM_ERROR`. A `401` includes `WWW-Authenticate: Bearer`. Express can return its default error response for malformed JSON, bodies over its parser limit, and unmatched routes.
+
+## Known limitations and backend dependencies
+
+| Item | Follow-up needed |
+| --- | --- |
+| Legacy submission owners | Pre-auth rows use caller-supplied IDs. Any reassignment requires a verified mapping and a separate data decision. |
+| Problem readiness and deletion | Submission creation checks that a problem exists. The schema has no foreign key from submissions to problems, and the worker still handles problems with zero test cases. Define a publication and deletion policy before adding problem management. |
+| Result detail and streaming | Per-case verdicts, duration, and compiler diagnostics require worker persistence under the execution lease and an API policy for visibility, size, and retention. Streaming also needs an authenticated delivery contract. |
+| Lost published jobs and retention | An automatic replay path or operator API would need coordinated queue and database rules. Failed jobs are retained as evidence for terminal recovery, so cleanup depends on a policy that preserves that evidence. |
+| Runtime hardening | Worker cancellation and container overlap after lease loss are tracked in the worker handoff. Live Auth0 tenant sign-in remains outside the local regression. |
+
+## Verification
+
+Through Phase 5, the Mac regression passed 22 tests with 144 assertions. It verified PostgreSQL transaction rollback, public case filtering, cross-user access rejection, and result polling. The Phase 6 test submits via authenticated HTTP and polls the terminal result after real PostgreSQL, Redis, BullMQ, and Docker processing. It uses local signing keys. The new end-to-end run is pending on the Mac.

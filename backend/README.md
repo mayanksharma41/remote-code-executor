@@ -19,7 +19,9 @@ Both routes require an Auth0 user access token in the `Authorization: Bearer <to
 | Endpoint | Behavior |
 | --- | --- |
 | `POST /api/submission` | Accepts `problemId`, `code`, and `language`. The verified token supplies the owner. Returns HTTP 202 with the submission ID and pending status after the submission and its outbox event commit. |
-| `GET /api/submission/:id` | Returns the signed-in owner's submission ID, status, language, and creation time. An unknown ID or a submission owned by another user returns HTTP 404. |
+| `GET /api/submission/:id` | Returns `submissionId`, `problemId`, `status`, `isFinal`, `language`, and `createdAt` for the signed-in owner's submission. An unknown ID or a submission owned by another user returns HTTP 404. |
+
+Poll the status endpoint while `isFinal` is `false` (`PENDING` or `PROCESSING`). Stop polling when `isFinal` is `true` and display the verdict in `status`.
 
 ## Tests
 

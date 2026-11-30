@@ -5,7 +5,16 @@ import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { createApp, type SubmissionDatabase } from "./app";
 import { createAccessTokenVerifier } from "./auth";
 import { PrismaClient, type Prisma } from "./generated/prisma/client";
+import type { SubmissionStatus } from "./generated/prisma/enums";
 import { getTestDatabaseUrl } from "../worker/integration/test-database";
+// Use the worker's installed BullMQ version for both ends of the test queue.
+import { Queue, Worker } from "../worker/node_modules/bullmq";
+import Redis from "../worker/node_modules/ioredis";
+import { createOutboxDispatcher } from "../worker/dispatchers/outbox-dispatcher";
+import {
+  createSubmissionProcessor,
+  type SubmissionJobData,
+} from "../worker/processors/submission-processor";
 
 const payload = {
   problemId: "two-sum",
@@ -35,6 +44,7 @@ const ownerHeaders = { authorization: `Bearer ${ownerToken}` };
 
 const submission = {
   id: "ee89103f-5084-4e5e-babc-67e713f9f930",
+  problemId: payload.problemId,
   status: "PENDING",
   language: "PYTHON",
   createdAt: new Date("2026-01-01T00:00:00.000Z"),
@@ -65,7 +75,11 @@ function submit(url: string, body: object = payload, token = ownerToken) {
   });
 }
 
-function fakeDatabase({ failOutbox = false, problemExists = true } = {}) {
+function fakeDatabase({
+  failOutbox = false,
+  problemExists = true,
+  status = "PENDING",
+}: { failOutbox?: boolean; problemExists?: boolean; status?: SubmissionStatus } = {}) {
   const writes: unknown[] = [];
   const database = {
     async $transaction(run: (tx: Prisma.TransactionClient) => Promise<unknown>) {
@@ -91,7 +105,7 @@ function fakeDatabase({ failOutbox = false, problemExists = true } = {}) {
     },
     submission: {
       async findUnique({ where }: { where: { id: string; userId: string } }) {
-        return where.id === submission.id && where.userId === ownerId ? submission : null;
+        return where.id === submission.id && where.userId === ownerId ? { ...submission, status } : null;
       },
     },
   } as unknown as SubmissionDatabase;
@@ -159,18 +173,35 @@ test("POST accepts supported languages regardless of case and preserves code", a
   });
 });
 
-test("GET returns the current public submission fields", async () => {
-  await withApi(fakeDatabase().database, async (url) => {
-    const response = await fetch(`${url}/${submission.id}`, { headers: ownerHeaders });
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({
-      submissionId: submission.id,
-      status: "PENDING",
-      language: "PYTHON",
-      createdAt: submission.createdAt.toISOString(),
+const finalByStatus = {
+  PENDING: false,
+  PROCESSING: false,
+  ACCEPTED: true,
+  WRONG_ANSWER: true,
+  TIME_LIMIT_EXCEEDED: true,
+  MEMORY_LIMIT_EXCEEDED: true,
+  OUTPUT_LIMIT_EXCEEDED: true,
+  COMPILATION_ERROR: true,
+  RUNTIME_ERROR: true,
+  SYSTEM_ERROR: true,
+} satisfies Record<SubmissionStatus, boolean>;
+
+for (const status of Object.keys(finalByStatus) as SubmissionStatus[]) {
+  test(`GET returns the result fields for ${status}`, async () => {
+    await withApi(fakeDatabase({ status }).database, async (url) => {
+      const response = await fetch(`${url}/${submission.id}`, { headers: ownerHeaders });
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({
+        submissionId: submission.id,
+        problemId: payload.problemId,
+        status,
+        isFinal: finalByStatus[status],
+        language: "PYTHON",
+        createdAt: submission.createdAt.toISOString(),
+      });
     });
   });
-});
+}
 
 test("GET returns 404 for an unknown submission ID", async () => {
   await withApi(fakeDatabase().database, async (url) => {
@@ -363,7 +394,17 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         expect(row.userId).toBe(userId);
         expect(row.outboxEvents).toMatchObject([{ eventType: "SUBMISSION_CREATED", status: "PENDING" }]);
         const ownedUrl = `${apiUrl}/${submissionId}`;
-        expect((await fetch(ownedUrl, { headers: { authorization: `Bearer ${token}` } })).status).toBe(200);
+        const headers = { authorization: `Bearer ${token}` };
+        const pending = await fetch(ownedUrl, { headers });
+        expect(pending.status).toBe(200);
+        expect(await pending.json()).toMatchObject({ problemId, status: "PENDING", isFinal: false });
+        await prisma.submission.update({
+          where: { id: submissionId },
+          data: { status: "SYSTEM_ERROR" },
+        });
+        const finished = await fetch(ownedUrl, { headers });
+        expect(finished.status).toBe(200);
+        expect(await finished.json()).toMatchObject({ problemId, status: "SYSTEM_ERROR", isFinal: true });
         expect((await fetch(ownedUrl, { headers: { authorization: `Bearer ${missingToken}` } })).status).toBe(404);
       });
 
@@ -406,4 +447,99 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
       await prisma.$disconnect();
     }
   },
+);
+
+test.skipIf(!process.env.TEST_DATABASE_URL || process.env.RCE_TEST_BACKEND_E2E !== "1")(
+  "authenticated HTTP submission reaches ACCEPTED through the outbox, BullMQ, and Docker",
+  async () => {
+    const url = getTestDatabaseUrl(process.env.TEST_DATABASE_URL);
+    const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url.href }) });
+    try {
+      const [database] = await prisma.$queryRaw<{ name: string; cluster: string }[]>`
+        SELECT current_database() AS name, current_setting('cluster_name') AS cluster
+      `;
+      if (database?.name !== url.pathname.slice(1) || database.cluster !== database.name) {
+        throw new Error("Expected this run's disposable PostgreSQL cluster");
+      }
+      const runId = crypto.randomUUID();
+      const problemId = `rce-e2e-${runId}`;
+      const queueName = `rce-e2e-${runId}`;
+      const socket = `/tmp/${queueName}.sock`;
+      const redisServer = Bun.spawn([
+        "redis-server", "--port", "0", "--unixsocket", socket, "--unixsocketperm", "700",
+        "--save", "", "--appendonly", "no",
+      ], { stdout: "ignore", stderr: "inherit" });
+      const connection = new Redis(socket, {
+        maxRetriesPerRequest: null,
+        retryStrategy: (attempt) => attempt <= 50 ? 50 : null,
+      });
+      connection.on("error", () => {});
+      const queue = new Queue<SubmissionJobData>(queueName, { connection });
+      queue.on("error", () => {});
+      let worker: Worker<SubmissionJobData> | undefined;
+      try {
+        await queue.waitUntilReady();
+        await prisma.problem.create({
+          data: {
+            id: problemId,
+            title: "Echo number",
+            statement: "Read a number and print it.",
+            testCases: {
+              create: [
+                { position: 1, input: "7", expectedOutput: "7", isHidden: false },
+                { position: 2, input: "42", expectedOutput: "42", isHidden: true },
+              ],
+            },
+          },
+        });
+        await withApi(prisma, async (apiUrl) => {
+          const submitted = await submit(apiUrl, { ...payload, problemId, code: "print(input())" });
+          expect(submitted.status).toBe(202);
+          const { submissionId } = await submitted.json() as { submissionId: string };
+          const resultUrl = `${apiUrl}/${submissionId}`;
+          const pending = await fetch(resultUrl, { headers: ownerHeaders });
+          expect(pending.status).toBe(200);
+          expect(await pending.json()).toMatchObject({ status: "PENDING", isFinal: false });
+
+          await createOutboxDispatcher(prisma, queue).runPass();
+          const job = await queue.getJob(submissionId);
+          expect(job).toBeDefined();
+          expect(await job?.getState()).toBe("waiting");
+          const published = await prisma.outboxEvent.count({
+            where: { submissionId, status: "PUBLISHED" },
+          });
+          expect(published).toBe(1);
+
+          worker = new Worker(queueName, createSubmissionProcessor(prisma), {
+            connection,
+          });
+          worker.on("error", (error) => console.error("Regression worker error:", error));
+          const deadline = Date.now() + 25_000;
+          while (Date.now() < deadline) {
+            const response = await fetch(resultUrl, { headers: ownerHeaders });
+            expect(response.status).toBe(200);
+            const result = await response.json() as { status: SubmissionStatus; isFinal: boolean };
+            if (result.isFinal) {
+              expect(result).toMatchObject({ submissionId, problemId, status: "ACCEPTED", isFinal: true });
+              return;
+            }
+            await Bun.sleep(100);
+          }
+          throw new Error("Submission did not reach a terminal result before the regression deadline");
+        });
+      } finally {
+        try {
+          await worker?.close();
+          await queue.close();
+        } finally {
+          connection.disconnect();
+          redisServer.kill();
+          await redisServer.exited;
+        }
+      }
+    } finally {
+      await prisma.$disconnect();
+    }
+  },
+  40_000,
 );
