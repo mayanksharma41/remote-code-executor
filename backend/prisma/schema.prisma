@@ -1,0 +1,91 @@
+
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Language {
+  CPP
+  PYTHON
+  JAVASCRIPT
+}
+
+enum SubmissionStatus {
+  PENDING
+  PROCESSING
+  ACCEPTED
+  WRONG_ANSWER
+  TIME_LIMIT_EXCEEDED
+  MEMORY_LIMIT_EXCEEDED
+  OUTPUT_LIMIT_EXCEEDED
+  COMPILATION_ERROR
+  RUNTIME_ERROR
+  SYSTEM_ERROR
+}
+
+enum OutboxEventStatus {
+  PENDING
+  PROCESSING
+  PUBLISHED
+}
+
+model Submission {
+  id           String           @id @default(uuid())
+  problemId    String
+  userId       String
+  code         String
+  language     Language
+  status       SubmissionStatus @default(PENDING)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  executionToken          String?
+  executionLeaseExpiresAt DateTime?
+  outboxEvents OutboxEvent[]
+}
+
+model Problem {
+  id            String     @id
+  title         String
+  statement     String     @db.Text
+  timeLimitMs   Int        @default(2000)
+  memoryLimitMb Int        @default(256)
+  testCases     TestCase[]
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+}
+
+model TestCase {
+  id             String   @id @default(uuid())
+  problemId      String
+  input          String   @db.Text
+  expectedOutput String   @db.Text
+  isHidden       Boolean  @default(true)
+  position       Int      @default(0)
+
+  problem Problem @relation(fields: [problemId], references: [id], onDelete: Cascade)
+
+  @@index([problemId, position])
+}
+
+model OutboxEvent {
+  id            String           @id @default(uuid())
+  submissionId  String
+  eventType     String           @default("SUBMISSION_CREATED")
+  status        OutboxEventStatus @default(PENDING)
+  attempts      Int              @default(0)
+  nextAttemptAt DateTime         @default(now())
+  claimedAt     DateTime?
+  claimToken    String?
+  lastError     String?          @db.Text
+  createdAt     DateTime         @default(now())
+  publishedAt   DateTime?
+
+  submission Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt, createdAt])
+  @@index([submissionId])
+}

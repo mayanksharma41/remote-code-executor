@@ -1,0 +1,25 @@
+info:
+  name: Check Submission Status
+  type: http
+  seq: 2
+
+http:
+  method: GET
+  url: http://localhost:3000/api/submission/2ebfda4a-eadf-44d2-9275-d7fab4ef605f
+  body:
+    type: json
+    data: |-
+      {
+        "userId": "test-user-1",
+        "problemId": "two-sum",
+        "code": "#include <bits/stdc++.h>\nusing namespace std;\nint main() {\n    int n;\n    if (!(cin >> n)) return 1;\n    vector<int> nums(n);\n    for (int i = 0; i < n; i++) cin >> nums[i];\n    int target;\n    cin >> target;\n    unordered_map<int, int> seen;\n    for (int i = 0; i < n; i++) {\n        int complement = target - nums[i];\n        auto it = seen.find(complement);\n        if (it != seen.end()) {\n            cout << it->second << \" \" << i << endl;\n            return 0;\n        }\n        seen[nums[i]] = i;\n    }\n    return 0;\n}",
+        "language": "cpp"
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

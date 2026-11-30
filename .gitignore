@@ -1,0 +1,12 @@
+node_modules/
+.env
+dist/
+build/
+worker/code/*.cpp
+worker/code/*.py
+worker/code/*.js
+worker/code/*.bin
+
+# Environment files and macOS metadata
+.env*
+.DS_Store
