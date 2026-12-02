@@ -55,4 +55,8 @@ if [ "$suite" = "all" ]; then
     integration/submission-ownership.test.ts \
     integration/outbox-dispatcher.test.ts \
     integration/submission-verdicts.test.ts
+  (
+    cd ../backend
+    RCE_TEST_BACKEND_E2E=1 bun --no-env-file test submission.test.ts
+  )
 fi

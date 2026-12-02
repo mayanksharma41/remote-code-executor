@@ -42,6 +42,6 @@ Run these from the project root.
 bash worker/integration/run-local.sh all
 ```
 
-The integration launcher requires Docker and a local `redis-server` executable. It creates an isolated PostgreSQL container and configures the tests through `TEST_DATABASE_URL`. It applies the existing migrations, checks migration status, and exercises contention, outbox recovery, infrastructure failures, and persisted verdicts. The failure test uses its own temporary Redis process.
+The integration launcher requires Docker and a local `redis-server` executable. It creates an isolated PostgreSQL container, applies the migrations, and checks migration status. The `all` suite covers worker contention, outbox recovery, infrastructure failures, persisted verdicts, and an authenticated HTTP submission that reaches Accepted through Redis and Docker. The HTTP test uses local signing keys. Use the frontend smoke test to check a live Auth0 tenant.
 
 See [DESIGN_NOTES.md](DESIGN_NOTES.md) for decisions and limitations and [MASTER_PROJECT_HANDOFF.md](MASTER_PROJECT_HANDOFF.md) for verified evidence and pending work.

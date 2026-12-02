@@ -34,4 +34,6 @@ Stop polling when `isFinal` is true. The active states are `PENDING` and `PROCES
 
 ## Verification
 
-Through Phase 5, the Mac regression passed 22 tests with 144 assertions. It verified PostgreSQL transaction rollback, public case filtering, cross-user access rejection, and result polling. The Phase 6 test submits via authenticated HTTP and polls the terminal result after real PostgreSQL, Redis, BullMQ, and Docker processing. It uses local signing keys. The new end-to-end run is pending on the Mac.
+The Phase 6 Mac regression passed all 23 tests with 157 assertions. It verified PostgreSQL transaction rollback, public case filtering, cross-user access rejection, and result polling. An authenticated HTTP submission reached ACCEPTED through the outbox, real PostgreSQL, Redis, BullMQ, and Docker. The test used local signing keys.
+
+The developer also confirmed end-to-end in the local browser that an anonymous draft survives a real Auth0 sign-in redirect and verdict polling stops on `WRONG_ANSWER`. The live smoke test is separate from the automated regression.
