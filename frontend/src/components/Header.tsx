@@ -30,6 +30,7 @@ export function Header({ theme, toggleTheme, beforeRedirect }: ThemeControls & {
 
   return (
     <>
+    <a className="skip-link" href="#main-content">Skip to main content</a>
     <header className="site-header">
       <div className="header-inner">
         <Link className="brand" to="/">

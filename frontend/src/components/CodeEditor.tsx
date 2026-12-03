@@ -33,8 +33,7 @@ function editorTheme(theme: Theme) {
       ".cm-activeLine": { backgroundColor: "var(--editor-line)" },
       ".cm-activeLineGutter": { backgroundColor: "var(--editor-line)", color: "var(--editor-text)" },
       ".cm-cursor": { borderLeftColor: "var(--editor-text)" },
-      ".cm-selectionBackground": { backgroundColor: "var(--editor-selection)" },
-      "&.cm-focused .cm-selectionBackground, & ::selection": {
+      "& > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, &.cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, & ::selection": {
         backgroundColor: "var(--editor-selection)",
       },
     }, { dark }),

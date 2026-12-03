@@ -1,22 +1,22 @@
-import { useEffect, useRef, useState } from "react";
-import { errorMessage } from "../api/client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ApiError, errorMessage } from "../api/client";
 import { createSubmission, getSubmission } from "../api/submissions";
 import type { SubmissionRequest, SubmissionStatus } from "../api/types";
 
-export function useSubmission(getToken: () => Promise<string>) {
+function savedSubmission(key: string | undefined) {
+  try { return key ? localStorage.getItem(key) ?? undefined : undefined; }
+  catch { return undefined; }
+}
+
+export function useSubmission(problemId: string, owner: string | undefined, getToken: () => Promise<string>) {
+  const storageKey = owner ? `rce:submission:${JSON.stringify([owner, problemId])}` : undefined;
   const active = useRef<AbortController | null>(null);
-  const [id, setId] = useState<string>();
-  const [status, setStatus] = useState<SubmissionStatus>();
+  const [result, setResult] = useState<{ key?: string; id?: string; status?: SubmissionStatus; isFinal?: boolean }>({});
   const [submitting, setSubmitting] = useState(false);
   const [checking, setChecking] = useState(false);
-  const [error, setError] = useState<string>();
+  const [failure, setFailure] = useState<{ message: string; retryable: boolean }>();
 
-  useEffect(() => () => {
-    active.current?.abort();
-    active.current = null;
-  }, []);
-
-  async function poll(submissionId: string, controller: AbortController) {
+  const poll = useCallback(async (submissionId: string, controller: AbortController) => {
     setChecking(true);
     const { signal } = controller;
     try {
@@ -25,7 +25,7 @@ export function useSubmission(getToken: () => Promise<string>) {
         if (signal.aborted) return;
         const next = await getSubmission(submissionId, token, signal);
         if (signal.aborted) return;
-        setStatus(next.status);
+        setResult({ key: storageKey, id: submissionId, status: next.status, isFinal: next.isFinal });
         if (next.isFinal) return;
         await new Promise<void>((resolve) => {
           const timer = window.setTimeout(done, 900);
@@ -37,33 +37,69 @@ export function useSubmission(getToken: () => Promise<string>) {
           signal.addEventListener("abort", done, { once: true });
         });
       }
-    } catch (failure) {
-      if (!signal.aborted) setError(errorMessage(failure, "Couldn’t check the submission status."));
+    } catch (error) {
+      if (signal.aborted) return;
+      if (error instanceof ApiError && error.status === 404) {
+        try {
+          if (storageKey && savedSubmission(storageKey) === submissionId) localStorage.removeItem(storageKey);
+        } catch { /* Storage can be unavailable. */ }
+        setResult({ key: storageKey });
+        setFailure({ message: "This submission is no longer available.", retryable: false });
+      } else {
+        setFailure({ message: errorMessage(error, "Couldn’t check the submission status."), retryable: true });
+      }
     } finally {
       if (!signal.aborted) setChecking(false);
     }
-  }
+  }, [getToken, storageKey]);
 
-  async function submit(body: SubmissionRequest) {
+  const check = useCallback(async (submissionId: string) => {
     if (active.current) return;
     const controller = new AbortController();
     active.current = controller;
+    setFailure(undefined);
+    try { await poll(submissionId, controller); }
+    finally { if (active.current === controller) active.current = null; }
+  }, [poll]);
+
+  useEffect(() => {
+    const id = savedSubmission(storageKey);
+    setResult({ key: storageKey, id });
+    setSubmitting(false);
+    setChecking(false);
+    setFailure(undefined);
+    if (id) void check(id);
+    return () => {
+      active.current?.abort();
+      active.current = null;
+    };
+  }, [check, storageKey]);
+
+  const current = result.key === storageKey;
+  const id = current ? result.id : undefined;
+  const awaitingVerdict = Boolean(id) && result.isFinal !== true;
+
+  async function submit(body: SubmissionRequest) {
+    if (active.current || awaitingVerdict) return;
+    const controller = new AbortController();
+    active.current = controller;
     setSubmitting(true);
-    setError(undefined);
-    setId(undefined);
-    setStatus(undefined);
+    setFailure(undefined);
     try {
       const token = await getToken();
       if (controller.signal.aborted) return;
       const submission = await createSubmission(body, token, controller.signal);
       if (controller.signal.aborted) return;
-      setId(submission.submissionId);
-      setStatus(submission.status);
+      if (storageKey) {
+        try { localStorage.setItem(storageKey, submission.submissionId); }
+        catch { /* The current page can still show this submission. */ }
+      }
+      setResult({ key: storageKey, id: submission.submissionId, status: submission.status, isFinal: false });
       setSubmitting(false);
       await poll(submission.submissionId, controller);
-    } catch (failure) {
+    } catch (error) {
       if (!controller.signal.aborted) {
-        setError(errorMessage(failure, "Couldn’t submit your solution."));
+        setFailure({ message: errorMessage(error, "Couldn’t submit your solution."), retryable: false });
       }
     } finally {
       if (active.current === controller) {
@@ -73,14 +109,14 @@ export function useSubmission(getToken: () => Promise<string>) {
     }
   }
 
-  async function retry() {
-    if (!id || active.current) return;
-    const controller = new AbortController();
-    active.current = controller;
-    setError(undefined);
-    try { await poll(id, controller); }
-    finally { if (active.current === controller) active.current = null; }
-  }
-
-  return { id, status, submitting, checking, error, submit, retry };
+  return {
+    status: current ? result.status : undefined,
+    submitting: current && submitting,
+    checking: current && checking,
+    error: current ? failure?.message : undefined,
+    canRetry: Boolean(id && failure?.retryable && !checking),
+    awaitingVerdict,
+    submit,
+    retry: () => { if (id) void check(id); },
+  };
 }

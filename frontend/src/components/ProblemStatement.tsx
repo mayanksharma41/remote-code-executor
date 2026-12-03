@@ -3,7 +3,6 @@ import type { Problem } from "../api/types";
 export function ProblemStatement({ problem }: { problem: Problem }) {
   return (
     <section className="problem-content">
-      <h1>{problem.title}</h1>
       <p className="limits">
         <span>Time limit <strong>{problem.timeLimitMs} ms</strong></span>
         <span>Memory limit <strong>{problem.memoryLimitMb} MB</strong></span>

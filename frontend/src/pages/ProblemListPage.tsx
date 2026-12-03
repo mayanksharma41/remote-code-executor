@@ -30,7 +30,7 @@ export function ProblemListPage(theme: ThemeControls) {
   return (
     <>
       <Header {...theme} />
-      <main className="catalog">
+      <main id="main-content" className="catalog" tabIndex={-1}>
         <h1>Problems</h1>
         {current?.error ? (
           <div className="notice">
