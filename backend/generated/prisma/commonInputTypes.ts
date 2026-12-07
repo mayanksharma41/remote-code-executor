@@ -180,6 +180,13 @@ export type IntFilter<$PrismaModel = never> = {
   not?: Prisma.NestedIntFilter<$PrismaModel> | number
 }
 
+export type EnumProblemDifficultyNullableFilter<$PrismaModel = never> = {
+  equals?: $Enums.ProblemDifficulty | Prisma.EnumProblemDifficultyFieldRefInput<$PrismaModel> | null
+  in?: $Enums.ProblemDifficulty[] | Prisma.ListEnumProblemDifficultyFieldRefInput<$PrismaModel> | null
+  notIn?: $Enums.ProblemDifficulty[] | Prisma.ListEnumProblemDifficultyFieldRefInput<$PrismaModel> | null
+  not?: Prisma.NestedEnumProblemDifficultyNullableFilter<$PrismaModel> | $Enums.ProblemDifficulty | null
+}
+
 export type IntWithAggregatesFilter<$PrismaModel = never> = {
   equals?: number | Prisma.IntFieldRefInput<$PrismaModel>
   in?: number[] | Prisma.ListIntFieldRefInput<$PrismaModel>
@@ -194,6 +201,16 @@ export type IntWithAggregatesFilter<$PrismaModel = never> = {
   _sum?: Prisma.NestedIntFilter<$PrismaModel>
   _min?: Prisma.NestedIntFilter<$PrismaModel>
   _max?: Prisma.NestedIntFilter<$PrismaModel>
+}
+
+export type EnumProblemDifficultyNullableWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.ProblemDifficulty | Prisma.EnumProblemDifficultyFieldRefInput<$PrismaModel> | null
+  in?: $Enums.ProblemDifficulty[] | Prisma.ListEnumProblemDifficultyFieldRefInput<$PrismaModel> | null
+  notIn?: $Enums.ProblemDifficulty[] | Prisma.ListEnumProblemDifficultyFieldRefInput<$PrismaModel> | null
+  not?: Prisma.NestedEnumProblemDifficultyNullableWithAggregatesFilter<$PrismaModel> | $Enums.ProblemDifficulty | null
+  _count?: Prisma.NestedIntNullableFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumProblemDifficultyNullableFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumProblemDifficultyNullableFilter<$PrismaModel>
 }
 
 export type BoolFilter<$PrismaModel = never> = {
@@ -394,6 +411,13 @@ export type NestedDateTimeNullableWithAggregatesFilter<$PrismaModel = never> = {
   _max?: Prisma.NestedDateTimeNullableFilter<$PrismaModel>
 }
 
+export type NestedEnumProblemDifficultyNullableFilter<$PrismaModel = never> = {
+  equals?: $Enums.ProblemDifficulty | Prisma.EnumProblemDifficultyFieldRefInput<$PrismaModel> | null
+  in?: $Enums.ProblemDifficulty[] | Prisma.ListEnumProblemDifficultyFieldRefInput<$PrismaModel> | null
+  notIn?: $Enums.ProblemDifficulty[] | Prisma.ListEnumProblemDifficultyFieldRefInput<$PrismaModel> | null
+  not?: Prisma.NestedEnumProblemDifficultyNullableFilter<$PrismaModel> | $Enums.ProblemDifficulty | null
+}
+
 export type NestedIntWithAggregatesFilter<$PrismaModel = never> = {
   equals?: number | Prisma.IntFieldRefInput<$PrismaModel>
   in?: number[] | Prisma.ListIntFieldRefInput<$PrismaModel>
@@ -419,6 +443,16 @@ export type NestedFloatFilter<$PrismaModel = never> = {
   gt?: number | Prisma.FloatFieldRefInput<$PrismaModel>
   gte?: number | Prisma.FloatFieldRefInput<$PrismaModel>
   not?: Prisma.NestedFloatFilter<$PrismaModel> | number
+}
+
+export type NestedEnumProblemDifficultyNullableWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.ProblemDifficulty | Prisma.EnumProblemDifficultyFieldRefInput<$PrismaModel> | null
+  in?: $Enums.ProblemDifficulty[] | Prisma.ListEnumProblemDifficultyFieldRefInput<$PrismaModel> | null
+  notIn?: $Enums.ProblemDifficulty[] | Prisma.ListEnumProblemDifficultyFieldRefInput<$PrismaModel> | null
+  not?: Prisma.NestedEnumProblemDifficultyNullableWithAggregatesFilter<$PrismaModel> | $Enums.ProblemDifficulty | null
+  _count?: Prisma.NestedIntNullableFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumProblemDifficultyNullableFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumProblemDifficultyNullableFilter<$PrismaModel>
 }
 
 export type NestedBoolFilter<$PrismaModel = never> = {

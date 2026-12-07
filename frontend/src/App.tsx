@@ -3,6 +3,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { WorkspaceFallback } from "./components/WorkspaceFallback";
 import { useTheme } from "./hooks/useTheme";
 import { ProblemListPage } from "./pages/ProblemListPage";
+import { SubmissionsPage } from "./pages/SubmissionsPage";
 
 const ProblemWorkspacePage = lazy(async () => {
   try {
@@ -27,6 +28,7 @@ export function App() {
   return (
     <Routes>
       <Route path="/" element={<ProblemListPage {...theme} />} />
+      <Route path="/submissions" element={<SubmissionsPage {...theme} />} />
       <Route path="/problems/:problemId" element={
         <Suspense fallback={<WorkspaceFallback {...theme} />}>
           <ProblemWorkspacePage {...theme} />

@@ -10,9 +10,26 @@ export function isLanguage(value: string | null): value is Language {
   return value !== null && Object.hasOwn(languages, value);
 }
 
-export type ProblemSummary = { id: string; title: string };
-export type ProblemPage = { problems: ProblemSummary[]; nextOffset: number | null };
-export type Problem = ProblemSummary & {
+export const difficulties = { EASY: "Easy", MEDIUM: "Medium", HARD: "Hard" } as const;
+export const topics = {
+  ARRAYS: "Arrays",
+  STRINGS: "Strings",
+  SEARCHING: "Searching",
+  SORTING: "Sorting",
+  MATHEMATICS: "Mathematics",
+  HASHING: "Hashing",
+  STACKS: "Stacks",
+  PREFIX_SUMS: "Prefix sums",
+} as const;
+
+export type ProblemSummary = {
+  id: string;
+  title: string;
+  difficulty: keyof typeof difficulties | null;
+  topics: (keyof typeof topics)[];
+};
+export type ProblemPage = { problems: ProblemSummary[]; nextOffset: number | null; total: number };
+export type Problem = Pick<ProblemSummary, "id" | "title"> & {
   statement: string;
   timeLimitMs: number;
   memoryLimitMb: number;
@@ -42,3 +59,9 @@ export type SubmissionResult = {
   createdAt: string;
 };
 export type SubmissionRequest = { problemId: string; language: Language; code: string };
+export type SubmissionDetail = SubmissionResult & { code: string };
+export type SubmissionSummary = Omit<SubmissionResult, "submissionId"> & {
+  id: string;
+  problemTitle: string;
+};
+export type SubmissionPage = { submissions: SubmissionSummary[]; total: number; nextOffset: number | null };

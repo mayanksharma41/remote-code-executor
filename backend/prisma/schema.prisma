@@ -47,12 +47,31 @@ model Submission {
   outboxEvents OutboxEvent[]
 }
 
+enum ProblemDifficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum ProblemTopic {
+  ARRAYS
+  STRINGS
+  SEARCHING
+  SORTING
+  MATHEMATICS
+  HASHING
+  STACKS
+  PREFIX_SUMS
+}
+
 model Problem {
   id            String     @id
   title         String
   statement     String     @db.Text
   timeLimitMs   Int        @default(2000)
   memoryLimitMb Int        @default(256)
+  difficulty    ProblemDifficulty?
+  topics        ProblemTopic[] @default([])
   testCases     TestCase[]
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt

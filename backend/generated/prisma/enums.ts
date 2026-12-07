@@ -41,3 +41,26 @@ export const OutboxEventStatus = {
 } as const
 
 export type OutboxEventStatus = (typeof OutboxEventStatus)[keyof typeof OutboxEventStatus]
+
+
+export const ProblemDifficulty = {
+  EASY: 'EASY',
+  MEDIUM: 'MEDIUM',
+  HARD: 'HARD'
+} as const
+
+export type ProblemDifficulty = (typeof ProblemDifficulty)[keyof typeof ProblemDifficulty]
+
+
+export const ProblemTopic = {
+  ARRAYS: 'ARRAYS',
+  STRINGS: 'STRINGS',
+  SEARCHING: 'SEARCHING',
+  SORTING: 'SORTING',
+  MATHEMATICS: 'MATHEMATICS',
+  HASHING: 'HASHING',
+  STACKS: 'STACKS',
+  PREFIX_SUMS: 'PREFIX_SUMS'
+} as const
+
+export type ProblemTopic = (typeof ProblemTopic)[keyof typeof ProblemTopic]

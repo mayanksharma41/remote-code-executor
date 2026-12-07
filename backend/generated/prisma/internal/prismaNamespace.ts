@@ -777,6 +777,8 @@ export const ProblemScalarFieldEnum = {
   statement: 'statement',
   timeLimitMs: 'timeLimitMs',
   memoryLimitMb: 'memoryLimitMb',
+  difficulty: 'difficulty',
+  topics: 'topics',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const
@@ -911,6 +913,34 @@ export type IntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'In
  */
 export type ListIntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Int[]'>
     
+
+
+/**
+ * Reference to a field of type 'ProblemDifficulty'
+ */
+export type EnumProblemDifficultyFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ProblemDifficulty'>
+
+
+
+/**
+ * Reference to a field of type 'ProblemDifficulty[]'
+ */
+export type ListEnumProblemDifficultyFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ProblemDifficulty[]'>
+
+
+
+/**
+ * Reference to a field of type 'ProblemTopic[]'
+ */
+export type ListEnumProblemTopicFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ProblemTopic[]'>
+
+
+
+/**
+ * Reference to a field of type 'ProblemTopic'
+ */
+export type EnumProblemTopicFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'ProblemTopic'>
+
 
 
 /**

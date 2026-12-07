@@ -1,7 +1,7 @@
 import express, { type Request, type Response } from "express";
 import cors from "cors";
-import type { PrismaClient } from "./generated/prisma/client";
-import type { Language } from "./generated/prisma/enums";
+import { Prisma, type PrismaClient } from "./generated/prisma/client";
+import { ProblemDifficulty, ProblemTopic, SubmissionStatus, type Language } from "./generated/prisma/enums";
 import type { VerifySubmissionOwner } from "./auth";
 
 export type SubmissionDatabase = Pick<PrismaClient, "$transaction" | "submission" | "problem">;
@@ -9,6 +9,10 @@ export type SubmissionDatabase = Pick<PrismaClient, "$transaction" | "submission
 function parsePaginationValue(value: unknown, defaultValue: number): number {
   if (value === undefined) return defaultValue;
   return typeof value === "string" && /^[0-9]+$/.test(value) ? Number(value) : NaN;
+}
+
+function isFinal(status: SubmissionStatus) {
+  return status !== "PENDING" && status !== "PROCESSING";
 }
 
 export function createApp(prisma: SubmissionDatabase, verifyOwner: VerifySubmissionOwner) {
@@ -27,16 +31,42 @@ export function createApp(prisma: SubmissionDatabase, verifyOwner: VerifySubmiss
       return res.status(400).json({ error: "Invalid pagination" });
     }
 
+    const { q, difficulty, topic } = req.query;
+    if (
+      (q !== undefined && (typeof q !== "string" || q.length > 100 || q.includes("\0"))) ||
+      (difficulty !== undefined && (typeof difficulty !== "string" || !Object.hasOwn(ProblemDifficulty, difficulty))) ||
+      (topic !== undefined && (typeof topic !== "string" || !Object.hasOwn(ProblemTopic, topic)))
+    ) {
+      return res.status(400).json({ error: "Invalid catalog filters" });
+    }
+
+    const search = q?.trim();
+    const where: Prisma.ProblemWhereInput = {
+      ...(search && { title: { contains: search.replace(/[\\%_]/g, "\\$&"), mode: "insensitive" } }),
+      ...(difficulty && { difficulty: difficulty as ProblemDifficulty }),
+      ...(topic && { topics: { has: topic as ProblemTopic } }),
+    };
+
     try {
-      const problems = await prisma.problem.findMany({
-        select: { id: true, title: true },
-        orderBy: { id: "asc" },
-        skip: offset,
-        take: limit + 1,
+      const { problems, total } = await prisma.$transaction(async (tx) => {
+        const problems = await tx.problem.findMany({
+          where,
+          select: { id: true, title: true, difficulty: true, topics: true },
+          orderBy: { id: "asc" },
+          skip: offset,
+          take: limit,
+        });
+        const total = await tx.problem.count({ where });
+        return { problems, total };
+      }, {
+        isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+        maxWait: 10_000,
+        timeout: 15_000,
       });
       return res.status(200).json({
-        problems: problems.slice(0, limit),
-        nextOffset: problems.length > limit ? offset + limit : null,
+        problems,
+        total,
+        nextOffset: offset + limit < total ? offset + limit : null,
       });
     } catch (error) {
       console.error("Error listing problems:", error);
@@ -78,6 +108,7 @@ export function createApp(prisma: SubmissionDatabase, verifyOwner: VerifySubmiss
     if (token) {
       try {
         res.locals.submissionOwner = await verifyOwner(token);
+        res.set("Cache-Control", "private, no-store");
         return next();
       } catch {
         // Token verification errors can contain sensitive context.
@@ -85,6 +116,54 @@ export function createApp(prisma: SubmissionDatabase, verifyOwner: VerifySubmiss
     }
     res.set("WWW-Authenticate", "Bearer");
     return res.status(401).json({ error: "Unauthorized" });
+  });
+
+  app.get("/api/submission", async (req, res) => {
+    const limit = Math.min(parsePaginationValue(req.query.limit, 20), 50);
+    const offset = parsePaginationValue(req.query.offset, 0);
+    const { status } = req.query;
+    if (!(limit >= 1) || !Number.isSafeInteger(offset + limit)) {
+      return res.status(400).json({ error: "Invalid pagination" });
+    }
+    if (status !== undefined && (typeof status !== "string" || !Object.hasOwn(SubmissionStatus, status))) {
+      return res.status(400).json({ error: "Invalid status filter" });
+    }
+
+    const where: Prisma.SubmissionWhereInput = {
+      userId: res.locals.submissionOwner as string,
+      ...(status && { status: status as SubmissionStatus }),
+    };
+    try {
+      const { submissions, total } = await prisma.$transaction(async (tx) => {
+        const rows = await tx.submission.findMany({
+          where,
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          skip: offset,
+          take: limit,
+          select: { id: true, status: true, language: true, createdAt: true, problemId: true },
+        });
+        const total = await tx.submission.count({ where });
+        const titles = rows.length ? await tx.problem.findMany({
+          where: { id: { in: [...new Set(rows.map((row) => row.problemId))] } },
+          select: { id: true, title: true },
+        }) : [];
+        const titlesById = new Map(titles.map(({ id, title }) => [id, title]));
+        const submissions = rows.map((row) => ({
+          ...row,
+          isFinal: isFinal(row.status),
+          problemTitle: titlesById.get(row.problemId) ?? "Unavailable problem",
+        }));
+        return { submissions, total };
+      }, {
+        isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead,
+        maxWait: 10_000,
+        timeout: 15_000,
+      });
+      return res.json({ submissions, total, nextOffset: offset + limit < total ? offset + limit : null });
+    } catch (error) {
+      console.error("Error listing submissions:", error);
+      return res.status(500).json({ error: "Internal server error" });
+    }
   });
 
   // POST endpoint: Submit code for evaluation
@@ -173,9 +252,10 @@ export function createApp(prisma: SubmissionDatabase, verifyOwner: VerifySubmiss
         return res.status(400).json({ error: "Invalid submission ID" });
       }
 
+      const includeCode = req.query.view !== "status";
       const submission = await prisma.submission.findUnique({
         where: { id, userId: res.locals.submissionOwner as string },
-        select: { id: true, problemId: true, status: true, language: true, createdAt: true },
+        select: { id: true, problemId: true, status: true, language: true, createdAt: true, code: includeCode },
       });
 
       if (!submission) {
@@ -188,9 +268,10 @@ export function createApp(prisma: SubmissionDatabase, verifyOwner: VerifySubmiss
         submissionId: submission.id,
         problemId: submission.problemId,
         status: submission.status,
-        isFinal: submission.status !== "PENDING" && submission.status !== "PROCESSING",
+        isFinal: isFinal(submission.status),
         language: submission.language,
         createdAt: submission.createdAt,
+        ...(includeCode && { code: submission.code }),
       });
     } catch (error) {
       console.error("Error checking submission status:", error);

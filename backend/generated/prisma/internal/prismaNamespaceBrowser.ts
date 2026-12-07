@@ -95,6 +95,8 @@ export const ProblemScalarFieldEnum = {
   statement: 'statement',
   timeLimitMs: 'timeLimitMs',
   memoryLimitMb: 'memoryLimitMb',
+  difficulty: 'difficulty',
+  topics: 'topics',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'
 } as const

@@ -6,6 +6,8 @@ import { createApp, type SubmissionDatabase } from "./app";
 import { createAccessTokenVerifier } from "./auth";
 import { PrismaClient, type Prisma } from "./generated/prisma/client";
 import type { SubmissionStatus } from "./generated/prisma/enums";
+import { problems as seededProblems } from "./prisma/problems";
+import { seedProblems } from "./prisma/seed";
 import { getTestDatabaseUrl } from "../worker/integration/test-database";
 // Use the worker's installed BullMQ version for both ends of the test queue.
 import { Queue, Worker } from "../worker/node_modules/bullmq";
@@ -46,6 +48,7 @@ const submission = {
   id: "ee89103f-5084-4e5e-babc-67e713f9f930",
   problemId: payload.problemId,
   status: "PENDING",
+  code: payload.code,
   language: "PYTHON",
   createdAt: new Date("2026-01-01T00:00:00.000Z"),
 };
@@ -189,7 +192,7 @@ const finalByStatus = {
 for (const status of Object.keys(finalByStatus) as SubmissionStatus[]) {
   test(`GET returns the result fields for ${status}`, async () => {
     await withApi(fakeDatabase({ status }).database, async (url) => {
-      const response = await fetch(`${url}/${submission.id}`, { headers: ownerHeaders });
+      const response = await fetch(`${url}/${submission.id}?view=status`, { headers: ownerHeaders });
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({
         submissionId: submission.id,
@@ -225,6 +228,7 @@ test("submission routes reject missing and invalid access tokens", async () => {
       const headers = token ? { authorization: `Bearer ${token}` } : undefined;
       for (const response of [
         await fetch(url, { method: "POST", headers }),
+        await fetch(url, { headers }),
         await fetch(`${url}/${submission.id}`, { headers }),
       ]) {
         expect(response.status).toBe(401);
@@ -258,18 +262,20 @@ test("POST returns a generic 500 when the outbox write fails", async () => {
 
 test("GET /api/problems serves bounded pages ordered by ID", async () => {
   const problems = [
-    { id: "a", title: "First" },
-    { id: "b", title: "Second" },
-    { id: "c", title: "Third" },
+    { id: "a", title: "First", difficulty: null, topics: [] },
+    { id: "b", title: "Second", difficulty: null, topics: [] },
+    { id: "c", title: "Third", difficulty: null, topics: [] },
   ];
   const database = {
+    $transaction(run: (tx: unknown) => Promise<unknown>) { return run(this); },
     problem: {
       async findMany(query: Prisma.ProblemFindManyArgs) {
-        expect(query.select).toEqual({ id: true, title: true });
+        expect(query.select).toEqual({ id: true, title: true, difficulty: true, topics: true });
         expect(query.orderBy).toEqual({ id: "asc" });
         const { skip = 0, take = 0 } = query;
         return problems.slice(skip, skip + take);
       },
+      async count() { return problems.length; },
     },
   } as unknown as SubmissionDatabase;
   await withApi(database, async (url) => {
@@ -281,7 +287,7 @@ test("GET /api/problems serves bounded pages ordered by ID", async () => {
     ] as const) {
       const response = await fetch(new URL(`/api/problems${query}`, url));
       expect(response.status).toBe(200);
-      expect(await response.json()).toEqual({ problems: expectedProblems, nextOffset });
+      expect(await response.json()).toEqual({ problems: expectedProblems, nextOffset, total: problems.length });
     }
   });
 });
@@ -296,6 +302,16 @@ test("GET /api/problems rejects invalid pagination", async () => {
       const response = await fetch(new URL(`/api/problems?${query}`, url));
       expect(response.status).toBe(400);
       expect(await response.json()).toEqual({ error: "Invalid pagination" });
+    }
+  });
+});
+
+test("GET /api/problems rejects invalid filters", async () => {
+  await withApi({} as SubmissionDatabase, async (url) => {
+    for (const query of ["difficulty=UNKNOWN", "topic=UNKNOWN", "q=a&q=b", "q=%00", "q=" + "a".repeat(101)]) {
+      const response = await fetch(new URL("/api/problems?" + query, url));
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: "Invalid catalog filters" });
     }
   });
 });
@@ -363,8 +379,9 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         const list = await fetch(new URL("/api/problems", apiUrl));
         expect(list.status).toBe(200);
         expect(await list.json()).toEqual({
-          problems: [{ id: problemId, title: "Test problem" }],
+          problems: [{ id: problemId, title: "Test problem", difficulty: null, topics: [] }],
           nextOffset: null,
+          total: 1,
         });
         const detail = await fetch(new URL(`/api/problems/${problemId}`, apiUrl));
         expect(detail.status).toBe(200);
@@ -449,8 +466,152 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
   },
 );
 
+type HistoryPage = {
+  submissions: {
+    id: string; status: string; problemId: string; problemTitle: string;
+    isFinal: boolean; language: string; createdAt: string;
+  }[];
+  total: number;
+  nextOffset: number | null;
+};
+
+test.skipIf(!process.env.TEST_DATABASE_URL)(
+  "submission history scopes rows and source to their owner, orders ties, and filters before paging",
+  async () => {
+    const url = getTestDatabaseUrl(process.env.TEST_DATABASE_URL);
+    const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url.href }) });
+    try {
+      const [database] = await prisma.$queryRaw<{ name: string; cluster: string }[]>`
+        SELECT current_database() AS name, current_setting('cluster_name') AS cluster
+      `;
+      if (database?.name !== url.pathname.slice(1) || database.cluster !== database.name) {
+        throw new Error("Expected this run's disposable PostgreSQL cluster");
+      }
+      const prefix = crypto.randomUUID();
+      const problemId = prefix + "-problem";
+      const missingProblemId = prefix + "-removed";
+      const otherToken = await signToken(prefix);
+      const otherUserId = await verifyOwner(otherToken);
+      const otherHeaders = { authorization: "Bearer " + otherToken };
+      const newer = new Date("2026-02-01T00:00:00Z");
+      const older = new Date("2026-01-01T00:00:00Z");
+      const code = "<script>private source</script>";
+      const tied = prefix + "-b";
+      const first = prefix + "-a";
+      await prisma.problem.create({ data: { id: problemId, title: "History fixture", statement: "Fixture" } });
+      await prisma.submission.createMany({ data: [
+        { id: first, userId: ownerId, problemId, code, language: "PYTHON", status: "PENDING", createdAt: newer },
+        { id: tied, userId: ownerId, problemId: missingProblemId, code, language: "CPP", status: "ACCEPTED", createdAt: newer },
+        { id: prefix + "-other", userId: otherUserId, problemId, code: "other source", language: "CPP", status: "ACCEPTED", createdAt: newer },
+        ...Array.from({ length: 50 }, (_, i) => ({
+          id: prefix + "-older-" + i, userId: ownerId, problemId, code, language: "CPP" as const,
+          status: "ACCEPTED" as const, createdAt: older,
+        })),
+      ] });
+
+      await withApi(prisma, async (apiUrl) => {
+        const list = await fetch(apiUrl + "?userId=" + encodeURIComponent(otherUserId), { headers: ownerHeaders });
+        expect(list.status).toBe(200);
+        const page = await list.json() as HistoryPage;
+        expect(page.total).toBe(52);
+        expect(page.nextOffset).toBe(20);
+        expect(page.submissions).toHaveLength(20);
+        expect(page.submissions.slice(0, 2)).toEqual([
+          { id: tied, problemId: missingProblemId, problemTitle: "Unavailable problem", status: "ACCEPTED", isFinal: true, language: "CPP", createdAt: newer.toISOString() },
+          { id: first, problemId, problemTitle: "History fixture", status: "PENDING", isFinal: false, language: "PYTHON", createdAt: newer.toISOString() },
+        ]);
+        expect(page.submissions.every((row: object) => !("code" in row) && !("userId" in row))).toBe(true);
+        const clamped = await fetch(apiUrl + "?limit=100&status=ACCEPTED", { headers: ownerHeaders });
+        const filtered = await clamped.json() as HistoryPage;
+        expect(filtered.total).toBe(51);
+        expect(filtered.nextOffset).toBe(50);
+        expect(filtered.submissions).toHaveLength(50);
+        expect(filtered.submissions.every((row: { status: string }) => row.status === "ACCEPTED")).toBe(true);
+        const last = await fetch(apiUrl + "?limit=100&status=ACCEPTED&offset=50", { headers: ownerHeaders });
+        const lastPage = await last.json() as HistoryPage;
+        expect(lastPage.submissions).toHaveLength(1);
+        expect(lastPage.nextOffset).toBeNull();
+        const other = await fetch(apiUrl, { headers: otherHeaders });
+        expect((await other.json() as HistoryPage).submissions.map((row: { id: string }) => row.id)).toEqual([prefix + "-other"]);
+        const detail = await fetch(apiUrl + "/" + first, { headers: ownerHeaders });
+        expect(detail.headers.get("cache-control")).toBe("private, no-store");
+        expect(await detail.json()).toMatchObject({ submissionId: first, problemId, code, status: "PENDING", isFinal: false });
+        for (const id of [first, prefix + "-missing"]) {
+          const response = await fetch(apiUrl + "/" + id, { headers: otherHeaders });
+          expect(response.status).toBe(404);
+          expect(await response.json()).toEqual({ error: "Submission not found" });
+        }
+        const invalid = await fetch(apiUrl + "?status=invalid", { headers: ownerHeaders });
+        expect(invalid.status).toBe(400);
+      });
+    } finally {
+      await prisma.$disconnect();
+    }
+  },
+);
+
+const catalogSolutions = [
+  {
+    problemId: "maximum-of-an-array",
+    correct: "input()\nprint(max(map(int, input().split())))",
+    incorrect: "input()\nprint(max(0, *map(int, input().split())))",
+  },
+  {
+    problemId: "count-vowels",
+    correct: "print(sum(c in 'aeiou' for c in input().lower()))",
+    incorrect: "print(sum(c in 'aeiou' for c in input()))",
+  },
+  {
+    problemId: "balanced-brackets",
+    correct: [
+      "stack = []",
+      "pairs = {')': '(', ']': '[', '}': '{'}",
+      "for bracket in input():",
+      "    if bracket not in pairs:",
+      "        stack.append(bracket)",
+      "    elif not stack or stack.pop() != pairs[bracket]:",
+      "        print('NO')",
+      "        break",
+      "else:",
+      "    print('NO' if stack else 'YES')",
+    ].join("\n"),
+    incorrect: "s = input()\nprint('YES' if all(s.count(a) == s.count(b) for a,b in ['()', '[]', '{}']) else 'NO')",
+  },
+  {
+    problemId: "first-occurrence",
+    correct: [
+      "from bisect import bisect_left",
+      "input()",
+      "a = list(map(int, input().split()))",
+      "target = int(input())",
+      "i = bisect_left(a, target)",
+      "print(i if i < len(a) and a[i] == target else -1)",
+    ].join("\n"),
+    incorrect: "input()\na = list(map(int, input().split()))\nt = int(input())\nprint(max((i for i, x in enumerate(a) if x == t), default=-1))",
+  },
+  {
+    problemId: "range-sum-queries",
+    correct: [
+      "from itertools import accumulate",
+      "_, q = map(int, input().split())",
+      "prefix = list(accumulate(map(int, input().split()), initial=0))",
+      "for _ in range(q):",
+      "    l, r = map(int, input().split())",
+      "    print(prefix[r] - prefix[l-1])",
+    ].join("\n"),
+    incorrect: [
+      "from itertools import accumulate",
+      "_, q = map(int, input().split())",
+      "prefix = list(accumulate(map(int, input().split()), initial=0))",
+      "for _ in range(q):",
+      "    l, r = map(int, input().split())",
+      "    print(abs(prefix[r] - prefix[l-1]))",
+    ].join("\n"),
+  },
+];
+
 test.skipIf(!process.env.TEST_DATABASE_URL || process.env.RCE_TEST_BACKEND_E2E !== "1")(
-  "authenticated HTTP submission reaches ACCEPTED through the outbox, BullMQ, and Docker",
+  "the catalog filters seeded problems and the real judge accepts and rejects their solutions",
   async () => {
     const url = getTestDatabaseUrl(process.env.TEST_DATABASE_URL);
     const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url.href }) });
@@ -462,7 +623,6 @@ test.skipIf(!process.env.TEST_DATABASE_URL || process.env.RCE_TEST_BACKEND_E2E !
         throw new Error("Expected this run's disposable PostgreSQL cluster");
       }
       const runId = crypto.randomUUID();
-      const problemId = `rce-e2e-${runId}`;
       const queueName = `rce-e2e-${runId}`;
       const socket = `/tmp/${queueName}.sock`;
       const redisServer = Bun.spawn([
@@ -479,53 +639,81 @@ test.skipIf(!process.env.TEST_DATABASE_URL || process.env.RCE_TEST_BACKEND_E2E !
       let worker: Worker<SubmissionJobData> | undefined;
       try {
         await queue.waitUntilReady();
-        await prisma.problem.create({
-          data: {
-            id: problemId,
-            title: "Echo number",
-            statement: "Read a number and print it.",
-            testCases: {
-              create: [
-                { position: 1, input: "7", expectedOutput: "7", isHidden: false },
-                { position: 2, input: "42", expectedOutput: "42", isHidden: true },
-              ],
-            },
-          },
-        });
+        await seedProblems(prisma);
+        await seedProblems(prisma);
         await withApi(prisma, async (apiUrl) => {
-          const submitted = await submit(apiUrl, { ...payload, problemId, code: "print(input())" });
-          expect(submitted.status).toBe(202);
-          const { submissionId } = await submitted.json() as { submissionId: string };
-          const resultUrl = `${apiUrl}/${submissionId}`;
-          const pending = await fetch(resultUrl, { headers: ownerHeaders });
-          expect(pending.status).toBe(200);
-          expect(await pending.json()).toMatchObject({ status: "PENDING", isFinal: false });
+          const problemsUrl = new URL("problems", apiUrl);
+          for (const [query, ids, total, nextOffset] of [
+            ["?q=mAxImUm", ["maximum-of-an-array"], 1, null],
+            ["?q=%25", [], 0, null],
+            ["?topic=ARRAYS&limit=2", ["first-occurrence", "maximum-of-an-array"], 4, 2],
+            ["?topic=ARRAYS&limit=2&offset=2", ["range-sum-queries", "two-sum"], 4, null],
+            ["?difficulty=MEDIUM&topic=ARRAYS", ["range-sum-queries"], 1, null],
+            ["?difficulty=MEDIUM&topic=ARRAYS&q=maximum", [], 0, null],
+          ] as const) {
+            const response = await fetch(problemsUrl.href + query);
+            expect(response.status).toBe(200);
+            const catalog = await response.json() as { problems: { id: string }[]; total: number; nextOffset: number | null };
+            expect(catalog.problems.map(({ id }) => id)).toEqual([...ids]);
+            expect(catalog.total).toBe(total);
+            expect(catalog.nextOffset).toBe(nextOffset);
+          }
 
-          await createOutboxDispatcher(prisma, queue).runPass();
-          const job = await queue.getJob(submissionId);
-          expect(job).toBeDefined();
-          expect(await job?.getState()).toBe("waiting");
-          const published = await prisma.outboxEvent.count({
-            where: { submissionId, status: "PUBLISHED" },
-          });
-          expect(published).toBe(1);
+          const submissions = new Map<string, { problemId: string; status: SubmissionStatus }>();
+          for (const { id, cases, title, statement } of seededProblems) {
+            expect(await prisma.testCase.count({ where: { problemId: id } })).toBe(cases.length);
+            const details = await fetch(problemsUrl.href + "/" + id);
+            expect(details.status).toBe(200);
+            expect(await details.json()).toEqual({
+              id, title, statement: statement.join("\n\n"),
+              timeLimitMs: 2000,
+              memoryLimitMb: 256,
+              examples: cases.filter((entry) => entry.public)
+                .map(({ input, output }) => ({ input, expectedOutput: output })),
+            });
+          }
+          for (const { problemId, correct, incorrect } of catalogSolutions) {
+            for (const [code, status] of [[correct, "ACCEPTED"], [incorrect, "WRONG_ANSWER"]] as const) {
+              const submitted = await submit(apiUrl, { ...payload, problemId, code });
+              expect(submitted.status).toBe(202);
+              const { submissionId } = await submitted.json() as { submissionId: string };
+              submissions.set(submissionId, { problemId, status });
+              const pending = await fetch(apiUrl + "/" + submissionId, { headers: ownerHeaders });
+              expect(pending.status).toBe(200);
+              expect(await pending.json()).toMatchObject({ status: "PENDING", isFinal: false });
+            }
+          }
+          const dispatcher = createOutboxDispatcher(prisma, queue);
+          await dispatcher.runPass();
+          // The earlier transaction test can leave one additional pending event in this database.
+          await dispatcher.runPass();
+          for (const submissionId of submissions.keys()) {
+            const job = await queue.getJob(submissionId);
+            expect(await job?.getState()).toBe("waiting");
+            const published = await prisma.outboxEvent.count({
+              where: { submissionId, status: "PUBLISHED" },
+            });
+            expect(published).toBe(1);
+          }
 
           worker = new Worker(queueName, createSubmissionProcessor(prisma), {
             connection,
           });
           worker.on("error", (error) => console.error("Regression worker error:", error));
-          const deadline = Date.now() + 25_000;
-          while (Date.now() < deadline) {
-            const response = await fetch(resultUrl, { headers: ownerHeaders });
-            expect(response.status).toBe(200);
-            const result = await response.json() as { status: SubmissionStatus; isFinal: boolean };
-            if (result.isFinal) {
-              expect(result).toMatchObject({ submissionId, problemId, status: "ACCEPTED", isFinal: true });
-              return;
+          const deadline = Date.now() + 45_000;
+          while (submissions.size > 0 && Date.now() < deadline) {
+            for (const [submissionId, { problemId, status }] of submissions) {
+              const response = await fetch(`${apiUrl}/${submissionId}`, { headers: ownerHeaders });
+              expect(response.status).toBe(200);
+              const result = await response.json() as { status: SubmissionStatus; isFinal: boolean };
+              if (result.isFinal) {
+                expect(result).toMatchObject({ submissionId, problemId, status, isFinal: true });
+                submissions.delete(submissionId);
+              }
             }
-            await Bun.sleep(100);
+            if (submissions.size > 0) await Bun.sleep(100);
           }
-          throw new Error("Submission did not reach a terminal result before the regression deadline");
+          expect(submissions.size).toBe(0);
         });
       } finally {
         try {
@@ -541,5 +729,5 @@ test.skipIf(!process.env.TEST_DATABASE_URL || process.env.RCE_TEST_BACKEND_E2E !
       await prisma.$disconnect();
     }
   },
-  40_000,
+  65_000,
 );

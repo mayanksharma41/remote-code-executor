@@ -42,6 +42,7 @@ export type ProblemMinAggregateOutputType = {
   statement: string | null
   timeLimitMs: number | null
   memoryLimitMb: number | null
+  difficulty: $Enums.ProblemDifficulty | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -52,6 +53,7 @@ export type ProblemMaxAggregateOutputType = {
   statement: string | null
   timeLimitMs: number | null
   memoryLimitMb: number | null
+  difficulty: $Enums.ProblemDifficulty | null
   createdAt: Date | null
   updatedAt: Date | null
 }
@@ -62,6 +64,8 @@ export type ProblemCountAggregateOutputType = {
   statement: number
   timeLimitMs: number
   memoryLimitMb: number
+  difficulty: number
+  topics: number
   createdAt: number
   updatedAt: number
   _all: number
@@ -84,6 +88,7 @@ export type ProblemMinAggregateInputType = {
   statement?: true
   timeLimitMs?: true
   memoryLimitMb?: true
+  difficulty?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -94,6 +99,7 @@ export type ProblemMaxAggregateInputType = {
   statement?: true
   timeLimitMs?: true
   memoryLimitMb?: true
+  difficulty?: true
   createdAt?: true
   updatedAt?: true
 }
@@ -104,6 +110,8 @@ export type ProblemCountAggregateInputType = {
   statement?: true
   timeLimitMs?: true
   memoryLimitMb?: true
+  difficulty?: true
+  topics?: true
   createdAt?: true
   updatedAt?: true
   _all?: true
@@ -201,6 +209,8 @@ export type ProblemGroupByOutputType = {
   statement: string
   timeLimitMs: number
   memoryLimitMb: number
+  difficulty: $Enums.ProblemDifficulty | null
+  topics: $Enums.ProblemTopic[]
   createdAt: Date
   updatedAt: Date
   _count: ProblemCountAggregateOutputType | null
@@ -234,6 +244,8 @@ export type ProblemWhereInput = {
   statement?: Prisma.StringFilter<"Problem"> | string
   timeLimitMs?: Prisma.IntFilter<"Problem"> | number
   memoryLimitMb?: Prisma.IntFilter<"Problem"> | number
+  difficulty?: Prisma.EnumProblemDifficultyNullableFilter<"Problem"> | $Enums.ProblemDifficulty | null
+  topics?: Prisma.EnumProblemTopicNullableListFilter<"Problem">
   createdAt?: Prisma.DateTimeFilter<"Problem"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Problem"> | Date | string
   testCases?: Prisma.TestCaseListRelationFilter
@@ -245,6 +257,8 @@ export type ProblemOrderByWithRelationInput = {
   statement?: Prisma.SortOrder
   timeLimitMs?: Prisma.SortOrder
   memoryLimitMb?: Prisma.SortOrder
+  difficulty?: Prisma.SortOrderInput | Prisma.SortOrder
+  topics?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   testCases?: Prisma.TestCaseOrderByRelationAggregateInput
@@ -259,6 +273,8 @@ export type ProblemWhereUniqueInput = Prisma.AtLeast<{
   statement?: Prisma.StringFilter<"Problem"> | string
   timeLimitMs?: Prisma.IntFilter<"Problem"> | number
   memoryLimitMb?: Prisma.IntFilter<"Problem"> | number
+  difficulty?: Prisma.EnumProblemDifficultyNullableFilter<"Problem"> | $Enums.ProblemDifficulty | null
+  topics?: Prisma.EnumProblemTopicNullableListFilter<"Problem">
   createdAt?: Prisma.DateTimeFilter<"Problem"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Problem"> | Date | string
   testCases?: Prisma.TestCaseListRelationFilter
@@ -270,6 +286,8 @@ export type ProblemOrderByWithAggregationInput = {
   statement?: Prisma.SortOrder
   timeLimitMs?: Prisma.SortOrder
   memoryLimitMb?: Prisma.SortOrder
+  difficulty?: Prisma.SortOrderInput | Prisma.SortOrder
+  topics?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   _count?: Prisma.ProblemCountOrderByAggregateInput
@@ -288,6 +306,8 @@ export type ProblemScalarWhereWithAggregatesInput = {
   statement?: Prisma.StringWithAggregatesFilter<"Problem"> | string
   timeLimitMs?: Prisma.IntWithAggregatesFilter<"Problem"> | number
   memoryLimitMb?: Prisma.IntWithAggregatesFilter<"Problem"> | number
+  difficulty?: Prisma.EnumProblemDifficultyNullableWithAggregatesFilter<"Problem"> | $Enums.ProblemDifficulty | null
+  topics?: Prisma.EnumProblemTopicNullableListFilter<"Problem">
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"Problem"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"Problem"> | Date | string
 }
@@ -298,6 +318,8 @@ export type ProblemCreateInput = {
   statement: string
   timeLimitMs?: number
   memoryLimitMb?: number
+  difficulty?: $Enums.ProblemDifficulty | null
+  topics?: Prisma.ProblemCreatetopicsInput | $Enums.ProblemTopic[]
   createdAt?: Date | string
   updatedAt?: Date | string
   testCases?: Prisma.TestCaseCreateNestedManyWithoutProblemInput
@@ -309,6 +331,8 @@ export type ProblemUncheckedCreateInput = {
   statement: string
   timeLimitMs?: number
   memoryLimitMb?: number
+  difficulty?: $Enums.ProblemDifficulty | null
+  topics?: Prisma.ProblemCreatetopicsInput | $Enums.ProblemTopic[]
   createdAt?: Date | string
   updatedAt?: Date | string
   testCases?: Prisma.TestCaseUncheckedCreateNestedManyWithoutProblemInput
@@ -320,6 +344,8 @@ export type ProblemUpdateInput = {
   statement?: Prisma.StringFieldUpdateOperationsInput | string
   timeLimitMs?: Prisma.IntFieldUpdateOperationsInput | number
   memoryLimitMb?: Prisma.IntFieldUpdateOperationsInput | number
+  difficulty?: Prisma.NullableEnumProblemDifficultyFieldUpdateOperationsInput | $Enums.ProblemDifficulty | null
+  topics?: Prisma.ProblemUpdatetopicsInput | $Enums.ProblemTopic[]
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   testCases?: Prisma.TestCaseUpdateManyWithoutProblemNestedInput
@@ -331,6 +357,8 @@ export type ProblemUncheckedUpdateInput = {
   statement?: Prisma.StringFieldUpdateOperationsInput | string
   timeLimitMs?: Prisma.IntFieldUpdateOperationsInput | number
   memoryLimitMb?: Prisma.IntFieldUpdateOperationsInput | number
+  difficulty?: Prisma.NullableEnumProblemDifficultyFieldUpdateOperationsInput | $Enums.ProblemDifficulty | null
+  topics?: Prisma.ProblemUpdatetopicsInput | $Enums.ProblemTopic[]
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   testCases?: Prisma.TestCaseUncheckedUpdateManyWithoutProblemNestedInput
@@ -342,6 +370,8 @@ export type ProblemCreateManyInput = {
   statement: string
   timeLimitMs?: number
   memoryLimitMb?: number
+  difficulty?: $Enums.ProblemDifficulty | null
+  topics?: Prisma.ProblemCreatetopicsInput | $Enums.ProblemTopic[]
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -352,6 +382,8 @@ export type ProblemUpdateManyMutationInput = {
   statement?: Prisma.StringFieldUpdateOperationsInput | string
   timeLimitMs?: Prisma.IntFieldUpdateOperationsInput | number
   memoryLimitMb?: Prisma.IntFieldUpdateOperationsInput | number
+  difficulty?: Prisma.NullableEnumProblemDifficultyFieldUpdateOperationsInput | $Enums.ProblemDifficulty | null
+  topics?: Prisma.ProblemUpdatetopicsInput | $Enums.ProblemTopic[]
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -362,8 +394,18 @@ export type ProblemUncheckedUpdateManyInput = {
   statement?: Prisma.StringFieldUpdateOperationsInput | string
   timeLimitMs?: Prisma.IntFieldUpdateOperationsInput | number
   memoryLimitMb?: Prisma.IntFieldUpdateOperationsInput | number
+  difficulty?: Prisma.NullableEnumProblemDifficultyFieldUpdateOperationsInput | $Enums.ProblemDifficulty | null
+  topics?: Prisma.ProblemUpdatetopicsInput | $Enums.ProblemTopic[]
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+}
+
+export type EnumProblemTopicNullableListFilter<$PrismaModel = never> = {
+  equals?: $Enums.ProblemTopic[] | Prisma.ListEnumProblemTopicFieldRefInput<$PrismaModel> | null
+  has?: $Enums.ProblemTopic | Prisma.EnumProblemTopicFieldRefInput<$PrismaModel> | null
+  hasEvery?: $Enums.ProblemTopic[] | Prisma.ListEnumProblemTopicFieldRefInput<$PrismaModel>
+  hasSome?: $Enums.ProblemTopic[] | Prisma.ListEnumProblemTopicFieldRefInput<$PrismaModel>
+  isEmpty?: boolean
 }
 
 export type ProblemCountOrderByAggregateInput = {
@@ -372,6 +414,8 @@ export type ProblemCountOrderByAggregateInput = {
   statement?: Prisma.SortOrder
   timeLimitMs?: Prisma.SortOrder
   memoryLimitMb?: Prisma.SortOrder
+  difficulty?: Prisma.SortOrder
+  topics?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -387,6 +431,7 @@ export type ProblemMaxOrderByAggregateInput = {
   statement?: Prisma.SortOrder
   timeLimitMs?: Prisma.SortOrder
   memoryLimitMb?: Prisma.SortOrder
+  difficulty?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -397,6 +442,7 @@ export type ProblemMinOrderByAggregateInput = {
   statement?: Prisma.SortOrder
   timeLimitMs?: Prisma.SortOrder
   memoryLimitMb?: Prisma.SortOrder
+  difficulty?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
 }
@@ -411,12 +457,25 @@ export type ProblemScalarRelationFilter = {
   isNot?: Prisma.ProblemWhereInput
 }
 
+export type ProblemCreatetopicsInput = {
+  set: $Enums.ProblemTopic[]
+}
+
 export type IntFieldUpdateOperationsInput = {
   set?: number
   increment?: number
   decrement?: number
   multiply?: number
   divide?: number
+}
+
+export type NullableEnumProblemDifficultyFieldUpdateOperationsInput = {
+  set?: $Enums.ProblemDifficulty | null
+}
+
+export type ProblemUpdatetopicsInput = {
+  set?: $Enums.ProblemTopic[]
+  push?: $Enums.ProblemTopic | $Enums.ProblemTopic[]
 }
 
 export type ProblemCreateNestedOneWithoutTestCasesInput = {
@@ -439,6 +498,8 @@ export type ProblemCreateWithoutTestCasesInput = {
   statement: string
   timeLimitMs?: number
   memoryLimitMb?: number
+  difficulty?: $Enums.ProblemDifficulty | null
+  topics?: Prisma.ProblemCreatetopicsInput | $Enums.ProblemTopic[]
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -449,6 +510,8 @@ export type ProblemUncheckedCreateWithoutTestCasesInput = {
   statement: string
   timeLimitMs?: number
   memoryLimitMb?: number
+  difficulty?: $Enums.ProblemDifficulty | null
+  topics?: Prisma.ProblemCreatetopicsInput | $Enums.ProblemTopic[]
   createdAt?: Date | string
   updatedAt?: Date | string
 }
@@ -475,6 +538,8 @@ export type ProblemUpdateWithoutTestCasesInput = {
   statement?: Prisma.StringFieldUpdateOperationsInput | string
   timeLimitMs?: Prisma.IntFieldUpdateOperationsInput | number
   memoryLimitMb?: Prisma.IntFieldUpdateOperationsInput | number
+  difficulty?: Prisma.NullableEnumProblemDifficultyFieldUpdateOperationsInput | $Enums.ProblemDifficulty | null
+  topics?: Prisma.ProblemUpdatetopicsInput | $Enums.ProblemTopic[]
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -485,6 +550,8 @@ export type ProblemUncheckedUpdateWithoutTestCasesInput = {
   statement?: Prisma.StringFieldUpdateOperationsInput | string
   timeLimitMs?: Prisma.IntFieldUpdateOperationsInput | number
   memoryLimitMb?: Prisma.IntFieldUpdateOperationsInput | number
+  difficulty?: Prisma.NullableEnumProblemDifficultyFieldUpdateOperationsInput | $Enums.ProblemDifficulty | null
+  topics?: Prisma.ProblemUpdatetopicsInput | $Enums.ProblemTopic[]
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -526,6 +593,8 @@ export type ProblemSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs 
   statement?: boolean
   timeLimitMs?: boolean
   memoryLimitMb?: boolean
+  difficulty?: boolean
+  topics?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   testCases?: boolean | Prisma.Problem$testCasesArgs<ExtArgs>
@@ -538,6 +607,8 @@ export type ProblemSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Exten
   statement?: boolean
   timeLimitMs?: boolean
   memoryLimitMb?: boolean
+  difficulty?: boolean
+  topics?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }, ExtArgs["result"]["problem"]>
@@ -548,6 +619,8 @@ export type ProblemSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Exten
   statement?: boolean
   timeLimitMs?: boolean
   memoryLimitMb?: boolean
+  difficulty?: boolean
+  topics?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }, ExtArgs["result"]["problem"]>
@@ -558,11 +631,13 @@ export type ProblemSelectScalar = {
   statement?: boolean
   timeLimitMs?: boolean
   memoryLimitMb?: boolean
+  difficulty?: boolean
+  topics?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type ProblemOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "title" | "statement" | "timeLimitMs" | "memoryLimitMb" | "createdAt" | "updatedAt", ExtArgs["result"]["problem"]>
+export type ProblemOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "title" | "statement" | "timeLimitMs" | "memoryLimitMb" | "difficulty" | "topics" | "createdAt" | "updatedAt", ExtArgs["result"]["problem"]>
 export type ProblemInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   testCases?: boolean | Prisma.Problem$testCasesArgs<ExtArgs>
   _count?: boolean | Prisma.ProblemCountOutputTypeDefaultArgs<ExtArgs>
@@ -581,6 +656,8 @@ export type $ProblemPayload<ExtArgs extends runtime.Types.Extensions.InternalArg
     statement: string
     timeLimitMs: number
     memoryLimitMb: number
+    difficulty: $Enums.ProblemDifficulty | null
+    topics: $Enums.ProblemTopic[]
     createdAt: Date
     updatedAt: Date
   }, ExtArgs["result"]["problem"]>
@@ -1012,6 +1089,8 @@ export interface ProblemFieldRefs {
   readonly statement: Prisma.FieldRef<"Problem", 'String'>
   readonly timeLimitMs: Prisma.FieldRef<"Problem", 'Int'>
   readonly memoryLimitMb: Prisma.FieldRef<"Problem", 'Int'>
+  readonly difficulty: Prisma.FieldRef<"Problem", 'ProblemDifficulty'>
+  readonly topics: Prisma.FieldRef<"Problem", 'ProblemTopic[]'>
   readonly createdAt: Prisma.FieldRef<"Problem", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"Problem", 'DateTime'>
 }

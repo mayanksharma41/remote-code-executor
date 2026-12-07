@@ -26,6 +26,7 @@
     "pg": "^8.23.0"
   },
   "scripts": {
-    "postinstall": "prisma skills sync || exit 0"
+    "postinstall": "prisma skills sync || exit 0",
+    "seed:problems": "bun prisma/seed.ts"
   }
 }
