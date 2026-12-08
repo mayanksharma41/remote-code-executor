@@ -26,7 +26,7 @@ The frontend uses React, TypeScript, Vite, React Router, the Auth0 React SDK, an
 
 Submissions and transactional outbox events are stored together in PostgreSQL. An outbox dispatcher publishes to BullMQ/Redis. Renewable worker ownership leases and fenced result writes prevent a stale worker from overwriting a verdict after ownership changes. Known lease and Docker isolation limits must remain documented.
 
-Local frontend setup is documented in `frontend/README.md`, backend setup in `backend/README.md`, and worker setup in `worker/README.md`.
+See the [end-to-end local setup](README.md#end-to-end-local-setup) for the frontend, backend, and worker.
 
 ## Capabilities and Constraints
 
@@ -44,7 +44,7 @@ Local frontend setup is documented in `frontend/README.md`, backend setup in `ba
 - Backend automated tests: `backend/submission.test.ts`.
 - Worker processor, Docker execution, and integration tests: `worker/processors/submission-processor.test.ts`, `worker/execution/runner-check.test.ts`, and `worker/integration/`.
 - `worker/MASTER_PROJECT_HANDOFF.md` records prior successful verification, including a real accepted C++ submission, and operational limits. This is historical evidence, not a claim that every check passes in the current environment.
-- Frontend implementation and setup guidance: `frontend/src/` and `frontend/README.md`. The developer confirmed end-to-end in the browser that an anonymous draft survives a real Auth0 sign-in redirect and polling stops on `WRONG_ANSWER`.
+- Frontend implementation lives in [frontend/src/](frontend/src/). See the [frontend setup](README.md#frontend-setup). The developer confirmed end-to-end in the browser that an anonymous draft survives a real Auth0 sign-in redirect and polling stops on `WRONG_ANSWER`.
 - Established user counts, testimonials, benchmarks, pricing, and deployment claims are absent and must not be invented.
 
 ## Product Principles

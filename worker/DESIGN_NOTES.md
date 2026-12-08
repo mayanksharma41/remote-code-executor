@@ -96,11 +96,11 @@ A later result model could store submission-level compile diagnostics and a per-
 
 ## Phase 6 · Documentation and final regression (complete)
 
-The worker README now describes the outbox and execution flow, environment variable names, and checks. The master handoff records verified behavior, historical checks, and limitations. The empty C++ file remains in place. The isolated launcher now checks migration status and exercises persisted user verdicts through real runners, including Python memory exhaustion and C++ output limiting. Testing only runner flags would leave the processor's verdict mapping unverified. These fixtures run on disposable PostgreSQL and use the existing runner code. Both service typechecks and six in-memory tests passed in the final workspace. The developer confirmed the final Docker runner suite, isolated PostgreSQL regression and migration status, and fresh Bruno submission all passed on the Mac.
+The root README documents the [outbox and execution flow](../README.md#system-architecture), [worker environment](../README.md#worker-setup), and [checks](../README.md#backend-and-worker-checks). The master handoff records verified behavior, historical checks, and limitations. The empty C++ file remains in place. The isolated launcher now checks migration status and exercises persisted user verdicts through real runners, including Python memory exhaustion and C++ output limiting. Testing only runner flags would leave the processor's verdict mapping unverified. These fixtures run on disposable PostgreSQL and use the existing runner code. Both service typechecks and six in-memory tests passed in the final workspace. The developer confirmed the final Docker runner suite, isolated PostgreSQL regression and migration status, and fresh Bruno submission all passed on the Mac.
 
 ### Five-line interview summary
 
-1. The README describes how the worker starts, consumes work, and shuts down.
+1. The README describes how the worker starts and consumes work. Phase 4 records how it shuts down.
 2. The handoff records the evidence behind each phase and the open limitations.
 3. The isolated regression applies and checks the same eight migrations.
 4. Real runner tests check whether the processor stores the expected verdicts.

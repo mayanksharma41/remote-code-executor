@@ -26,4 +26,4 @@ Phase 6 repeated both service typechecks and the six in-memory tests successfull
 - Richer per-case results, compiler diagnostics, and result streaming are future work. Public and hidden case visibility needs an API contract before persistence is expanded.
 - The zero-byte `worker/C++` file is present and has no runtime role identified during the worker phases.
 
-The archived phase decisions and verification details live in [DESIGN_NOTES.md](DESIGN_NOTES.md). Commands live in [README.md](README.md).
+The archived phase decisions and verification details live in [DESIGN_NOTES.md](DESIGN_NOTES.md). The root README covers [worker setup](../README.md#worker-setup) and [integration tests](../README.md#integration-tests).
