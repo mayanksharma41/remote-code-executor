@@ -9,8 +9,8 @@ An execution lease lets a redelivered job reclaim work after the previous owner 
 Bun, PostgreSQL with the backend migrations applied, Redis, and Docker are required. Install dependencies from the project root.
 
 ```bash
-(cd backend && bun install)
-(cd worker && bun install)
+(cd backend && bun install --frozen-lockfile)
+(cd worker && bun install --frozen-lockfile)
 ```
 
 Set these environment variables in the worker's runtime environment.
@@ -21,7 +21,26 @@ Set these environment variables in the worker's runtime environment.
 | `REDIS_HOST` | Redis host |
 | `REDIS_PORT` | Redis port |
 
-Ensure the local Docker cache contains `python:3.12-slim`, `node:24-bookworm-slim`, and `gcc:12.5.0-bookworm`. The runners use `--pull=never`.
+Use the same migrated database as the [backend](../backend/README.md#setup). For local development, create `worker/.env` with these settings.
+
+```dotenv
+DATABASE_URL=<DEVELOPMENT_DATABASE_CONNECTION>
+REDIS_HOST=127.0.0.1
+REDIS_PORT=6379
+```
+
+Start Redis in a separate terminal if it is not already running. Ensure the Docker engine is running and pull the runner images ahead of time. The runners use `--pull=never`.
+
+```sh
+redis-server --bind 127.0.0.1 --port 6379
+```
+
+```sh
+docker info
+docker pull gcc:12.5.0-bookworm
+docker pull python:3.12-slim
+docker pull node:24-bookworm-slim
+```
 
 ```bash
 cd worker
@@ -29,6 +48,14 @@ bun run index.ts
 ```
 
 Submit through the backend or the saved Bruno request. Worker lifecycle logs are JSON. Follow the submission ID across `outbox.published`, `submission.claimed`, `submission.finalized`, and `job.completed`.
+
+## Security & container sandboxing design
+
+- **Container isolation.** Runners disable networking, use a read-only root filesystem, drop Linux capabilities, and disallow privilege escalation. Code runs as a non-root user with a bounded temporary filesystem. Each run receives a dedicated workspace mount, read-only during execution. C++ compilation uses a writable workspace to produce the binary.
+- **Resource controls.** The runner caps CPU at half a core and limits the container to 64 processes. It caps memory and memory-plus-swap at the configured memory limit. The execution timer starts after container startup, which has its own timeout. The default limits are 1 MiB for stdin and 64 KiB for combined stdout and stderr. Source is capped at 256 KiB by each language adapter.
+- **Cleanup and recovery.** The runner attempts forced container removal in a bounded cleanup step. The language adapters remove their temporary directories in `finally` blocks. Lease recovery protects final writes, but a container already running can overlap a replacement after lease loss. Published jobs lost from Redis have no automatic replay.
+
+Docker containers share the runner host’s kernel. The worker’s [operational handoff](MASTER_PROJECT_HANDOFF.md#operational-limits) records the remaining isolation and recovery limits. The [backend design notes](../backend/DESIGN_NOTES.md) describe token validation and data visibility.
 
 ## Checks
 
@@ -39,6 +66,13 @@ Run these from the project root.
 (cd worker && bun --no-env-file ./node_modules/typescript/bin/tsc --noEmit)
 (cd worker && bun --no-env-file test processors/submission-processor.test.ts)
 (cd worker && bun --no-env-file test execution/runner-check.test.ts)
+```
+
+## Integration tests
+
+Run from the repository root.
+
+```sh
 bash worker/integration/run-local.sh all
 ```
 
