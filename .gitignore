@@ -10,3 +10,7 @@ worker/code/*.bin
 # Environment files and macOS metadata
 .env*
 .DS_Store
+
+# Local tool settings and generated design metadata
+/.gemini/
+/.impeccable/
