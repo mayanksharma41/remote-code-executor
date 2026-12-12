@@ -7,14 +7,17 @@ import { useAuth } from "../auth/AuthProvider";
 import { CodeEditor } from "../components/CodeEditor";
 import { Header, type ThemeControls } from "../components/Header";
 import { ProblemStatement } from "../components/ProblemStatement";
+import { RequestAccessLink } from "../components/RequestAccessLink";
 import { SubmissionResult } from "../components/SubmissionResult";
 import { WorkspaceFallback } from "../components/WorkspaceFallback";
 import { useDraft } from "../hooks/useDraft";
 import { useSubmission } from "../hooks/useSubmission";
+import { useSubmissionAccess } from "../hooks/SubmissionAccess";
 
 function Workspace({ problem, ...theme }: ThemeControls & { problem: Problem }) {
   const controls = useRef<HTMLDivElement>(null);
   const panels = useRef<HTMLDivElement>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const requestedLanguage = params.get("lang");
@@ -24,12 +27,49 @@ function Workspace({ problem, ...theme }: ThemeControls & { problem: Problem }) 
   const [signInError, setSignInError] = useState<string>();
   const draft = useDraft(problem.id, language);
   const auth = useAuth();
+  const access = useSubmissionAccess();
   const submission = useSubmission(problem.id, auth.owner, auth.getToken);
+  const needsSignIn = access.state === "anonymous" || access.state === "sign-in";
   const submitLabel = signingIn ? "Opening sign-in…"
+    : needsSignIn ? (auth.signedIn ? "Sign in again" : "Sign in")
     : submission.submitting ? "Submitting…"
     : submission.checking ? "Checking status…"
     : submission.awaitingVerdict ? "Awaiting verdict"
-    : auth.signedIn ? "Submit solution" : "Sign in to submit";
+    : "Submit solution";
+
+  let accessNotice;
+  if (access.state === "anonymous" || access.state === "denied") {
+    accessNotice = (
+      <div className="result-guidance">
+        <p><strong>Code execution is invite-only.</strong></p>
+        <p>{access.state === "anonymous"
+          ? "You can write solutions freely. If you have been invited, sign in to submit."
+          : "You can continue writing solutions. Request access to execute your code and receive verdicts."}</p>
+        <RequestAccessLink />
+      </div>
+    );
+  } else if (access.state === "rejected") {
+    accessNotice = (
+      <div className="result-guidance">
+        <p role="alert"><strong>Submission access required.</strong> Nothing was submitted. Code execution is invite-only.</p>
+        <RequestAccessLink />
+      </div>
+    );
+  } else if (access.state === "error") {
+    accessNotice = (
+      <div className="result-error">
+        <p role="alert">Couldn’t check submission access. You can keep writing while you try again.</p>
+        <button className="button button-outline" type="button" onClick={() => {
+          heading.current?.focus();
+          access.refresh();
+        }}>Retry access check</button>
+      </div>
+    );
+  } else if (access.state === "sign-in") {
+    accessNotice = <p className="result-guidance" role="alert">Sign in again to check your submission access.</p>;
+  } else if (access.state === "checking") {
+    accessNotice = <p className="result-guidance" role="status">{auth.ready ? "Checking submission access…" : "Checking sign-in…"}</p>;
+  }
 
   useEffect(() => {
     const bar = controls.current;
@@ -69,9 +109,10 @@ function Workspace({ problem, ...theme }: ThemeControls & { problem: Problem }) 
 
   async function submit() {
     setSignInError(undefined);
-    if (auth.signedIn) {
-      await submission.submit({ problemId: problem.id, code: draft.code, language });
-    } else if (draft.flush()) {
+    if (access.state === "allowed") {
+      const failure = await submission.submit({ problemId: problem.id, code: draft.code, language });
+      if (failure) access.markSubmissionFailure(failure);
+    } else if (needsSignIn && draft.flush()) {
       setSigningIn(true);
       try { await auth.signIn(location.pathname + location.search); }
       catch (error) { setSignInError(error instanceof Error ? error.message : "Couldn’t sign in."); }
@@ -83,7 +124,7 @@ function Workspace({ problem, ...theme }: ThemeControls & { problem: Problem }) 
     <>
       <Header {...theme} beforeRedirect={draft.flush} />
       <main id="main-content" className={`workspace show-${tab}`} tabIndex={-1}>
-        <h1 className="workspace-title">{problem.title}</h1>
+        <h1 className="workspace-title" ref={heading} tabIndex={-1}>{problem.title}</h1>
         <div className="workspace-controls" ref={controls}>
           <div className="workspace-nav">
             <Link className="back-link" to="/">← All problems</Link>
@@ -92,10 +133,12 @@ function Workspace({ problem, ...theme }: ThemeControls & { problem: Problem }) 
               <button type="button" aria-controls="workspace-code" aria-pressed={tab === "code"} onClick={() => setTab("code")}>Code</button>
             </div>
           </div>
-          <SubmissionResult {...submission}>
+          <SubmissionResult {...submission} accessNotice={accessNotice}>
             <button className="button button-primary submit-action" type="button" onClick={submit} disabled={
-              !auth.ready || signingIn || submission.submitting || submission.checking ||
-              submission.awaitingVerdict || !draft.code.trim()
+              !auth.ready || signingIn || (!needsSignIn && (
+                access.state !== "allowed" || submission.submitting || submission.checking ||
+                submission.awaitingVerdict || !draft.code.trim()
+              ))
             }>{submitLabel}</button>
           </SubmissionResult>
           {draft.saveError && <p className="workspace-error" role="alert">Couldn’t save your draft in this browser. Copy your code before leaving.</p>}

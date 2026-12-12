@@ -2,7 +2,7 @@ import dotenv from "dotenv";
 import { PrismaClient } from "./generated/prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { createApp } from "./app";
-import { createAuth0Verifier } from "./auth";
+import { createAuth0Verifier, parseSubmissionAllowlist } from "./auth";
 
 dotenv.config();
 
@@ -17,8 +17,10 @@ const adapter = new PrismaPg({
 });
 
 const prisma = new PrismaClient({ adapter });
-const verifyOwner = createAuth0Verifier(process.env.AUTH0_ISSUER_URL, process.env.AUTH0_AUDIENCE);
-const app = createApp(prisma, verifyOwner);
+const issuer = process.env.AUTH0_ISSUER_URL;
+const verifyOwner = createAuth0Verifier(issuer, process.env.AUTH0_AUDIENCE);
+const allowedSubmitters = parseSubmissionAllowlist(process.env.DEMO_SUBMISSION_ALLOWED_SUBJECTS, issuer);
+const app = createApp(prisma, verifyOwner, allowedSubmitters);
 const port = Number(process.env.PORT) || 3000;
 
 const server = app.listen(port, () => {

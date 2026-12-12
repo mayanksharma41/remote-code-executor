@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from "jose";
 import { createApp, type SubmissionDatabase } from "./app";
-import { createAccessTokenVerifier } from "./auth";
+import { createAccessTokenVerifier, parseSubmissionAllowlist } from "./auth";
 import { PrismaClient, type Prisma } from "./generated/prisma/client";
 import type { SubmissionStatus } from "./generated/prisma/enums";
 import { problems as seededProblems } from "./prisma/problems";
@@ -53,8 +53,12 @@ const submission = {
   createdAt: new Date("2026-01-01T00:00:00.000Z"),
 };
 
-async function withApi(database: SubmissionDatabase, run: (url: string) => Promise<void>) {
-  const server = createApp(database, verifyOwner).listen(0, "127.0.0.1");
+async function withApi(
+  database: SubmissionDatabase,
+  run: (url: string) => Promise<void>,
+  allowlist = new Set([ownerId]),
+) {
+  const server = createApp(database, verifyOwner, allowlist).listen(0, "127.0.0.1");
   try {
     await once(server, "listening");
     const address = server.address();
@@ -77,6 +81,45 @@ function submit(url: string, body: object = payload, token = ownerToken) {
     body: JSON.stringify(body),
   });
 }
+
+test("missing and empty allowlists deny execution before any database operation", async () => {
+  const database = {} as SubmissionDatabase;
+  for (const value of [undefined, "", " ,  "]) {
+    await withApi(database, async (url) => {
+      const access = await fetch(new URL("/api/me", url), { headers: ownerHeaders });
+      expect(access.status).toBe(200);
+      expect(await access.json()).toEqual({ canSubmit: false });
+      const denied = await submit(url);
+      expect(denied.status).toBe(403);
+      expect(await denied.json()).toMatchObject({ code: "SUBMISSION_ACCESS_REQUIRED" });
+    }, parseSubmissionAllowlist(value, issuer));
+  }
+});
+
+test("permission lookup and submission agree and keep authentication separate", async () => {
+  const { database, writes } = fakeDatabase();
+  const other = await signToken("not-invited");
+  const canonicalEntry = `oidc:${JSON.stringify([issuer, "canonical-user"])}`;
+  const allowlist = parseSubmissionAllowlist(` ${canonicalEntry}, test-user `, issuer);
+  expect(allowlist).toEqual(new Set([canonicalEntry, ownerId]));
+  await withApi(database, async (url) => {
+    const me = new URL("/api/me", url);
+    for (const headers of [new Headers(), new Headers({ authorization: "Bearer invalid" })]) {
+      const unauthenticated = await fetch(me, { headers });
+      expect(unauthenticated.status).toBe(401);
+    }
+    const denied = await fetch(me, { headers: { authorization: `Bearer ${other}` } });
+    expect(await denied.json()).toEqual({ canSubmit: false });
+    expect((await submit(url, { ...payload, userId: ownerId }, other)).status).toBe(403);
+    expect(writes).toEqual([]);
+    const allowed = await fetch(me, { headers: ownerHeaders });
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers.get("cache-control")).toBe("private, no-store");
+    expect(await allowed.json()).toEqual({ canSubmit: true });
+    expect((await submit(url)).status).toBe(202);
+    expect(writes).toHaveLength(2);
+  }, allowlist);
+});
 
 function fakeDatabase({
   failOutbox = false,
@@ -353,6 +396,8 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
     const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: url.href }) });
     const token = await signToken(crypto.randomUUID());
     const userId = await verifyOwner(token);
+    const missingToken = await signToken(crypto.randomUUID());
+    const missingUserId = await verifyOwner(missingToken);
     try {
       const [database] = await prisma.$queryRaw<{ name: string; cluster: string }[]>`
         SELECT current_database() AS name, current_setting('cluster_name') AS cluster
@@ -396,8 +441,11 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
             { input: "second", expectedOutput: "2" },
           ],
         });
-        const missingToken = await signToken(crypto.randomUUID());
-        const missingUserId = await verifyOwner(missingToken);
+        const submissionCount = await prisma.submission.count();
+        const outboxCount = await prisma.outboxEvent.count();
+        expect((await submit(apiUrl)).status).toBe(403);
+        expect(await prisma.submission.count()).toBe(submissionCount);
+        expect(await prisma.outboxEvent.count()).toBe(outboxCount);
         const missing = await submit(apiUrl, { ...payload, problemId: crypto.randomUUID() }, missingToken);
         expect(missing.status).toBe(404);
         expect(await prisma.submission.count({ where: { userId: missingUserId } })).toBe(0);
@@ -423,7 +471,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         expect(finished.status).toBe(200);
         expect(await finished.json()).toMatchObject({ problemId, status: "SYSTEM_ERROR", isFinal: true });
         expect((await fetch(ownedUrl, { headers: { authorization: `Bearer ${missingToken}` } })).status).toBe(404);
-      });
+      }, new Set([userId, missingUserId]));
 
       const failingToken = await signToken(crypto.randomUUID());
       const failingUserId = await verifyOwner(failingToken);
@@ -457,7 +505,7 @@ test.skipIf(!process.env.TEST_DATABASE_URL)(
         const response = await submit(apiUrl, { ...payload, problemId }, failingToken);
         expect(response.status).toBe(500);
         expect(await response.json()).toEqual({ error: "Internal server error" });
-      });
+      }, new Set([failingUserId]));
       expect(outboxErrorCode).toBe("P2003");
       expect(await prisma.submission.count({ where: { userId: failingUserId } })).toBe(0);
     } finally {

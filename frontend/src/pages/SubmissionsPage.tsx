@@ -5,7 +5,9 @@ import { listSubmissions } from "../api/submissions";
 import { languages, statusLabels, type SubmissionPage, type SubmissionStatus, type SubmissionSummary } from "../api/types";
 import { useAuth } from "../auth/AuthProvider";
 import { Header, type ThemeControls } from "../components/Header";
+import { RequestAccessLink } from "../components/RequestAccessLink";
 import { SubmissionDrawer } from "../components/SubmissionDrawer";
+import { useSubmissionAccess } from "../hooks/SubmissionAccess";
 import "./submissions.css";
 
 const pageSize = 20;
@@ -51,6 +53,7 @@ function SignInToHistory() {
 
 function History({ heading }: { heading: React.RefObject<HTMLHeadingElement | null> }) {
   const { getToken } = useAuth();
+  const { state: access } = useSubmissionAccess();
   const [params, setParams] = useSearchParams();
   const requestedStatus = params.get("status") ?? "";
   const status = Object.hasOwn(statusLabels, requestedStatus) ? requestedStatus as SubmissionStatus : "";
@@ -182,7 +185,9 @@ function History({ heading }: { heading: React.RefObject<HTMLHeadingElement | nu
       )}
       {rows?.length === 0 && !correctingPage && (
         <div className="notice history-notice">
-          <p>{status ? "No submissions match this status." : "No submissions yet"}</p>
+          {!status && current?.data?.total === 0 && (access === "denied" || access === "rejected") ? (
+            <p>Code execution is invite-only. <RequestAccessLink /></p>
+          ) : <p>{status ? "No submissions match this status." : "No submissions yet"}</p>}
           {status ? (
             <button className="button button-outline" type="button" onClick={() => {
               heading.current?.focus();

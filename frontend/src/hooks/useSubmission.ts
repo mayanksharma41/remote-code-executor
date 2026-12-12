@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ApiError, errorMessage } from "../api/client";
+import { ApiError, errorMessage, signInRequired } from "../api/client";
 import { createSubmission, getSubmission } from "../api/submissions";
 import type { SubmissionRequest, SubmissionStatus } from "../api/types";
 
@@ -99,6 +99,10 @@ export function useSubmission(problemId: string, owner: string | undefined, getT
       await poll(submission.submissionId, controller);
     } catch (error) {
       if (!controller.signal.aborted) {
+        if (signInRequired(error)) return "sign-in";
+        if (error instanceof ApiError && error.status === 403 && error.code === "SUBMISSION_ACCESS_REQUIRED") {
+          return "rejected";
+        }
         setFailure({ message: errorMessage(error, "Couldn’t submit your solution."), retryable: false });
       }
     } finally {

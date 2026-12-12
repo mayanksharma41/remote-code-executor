@@ -1,13 +1,14 @@
 import { useRef, type ReactNode } from "react";
 import { statusLabels, type SubmissionStatus } from "../api/types";
 
-export function SubmissionResult({ status, error, submitting, checking, canRetry, retry, children }: {
+export function SubmissionResult({ status, error, submitting, checking, canRetry, retry, accessNotice, children }: {
   status?: SubmissionStatus;
   error?: string;
   submitting: boolean;
   checking: boolean;
   canRetry: boolean;
   retry: () => void;
+  accessNotice?: ReactNode;
   children: ReactNode;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -27,6 +28,7 @@ export function SubmissionResult({ status, error, submitting, checking, canRetry
         </div>
         {children}
       </div>
+      {accessNotice}
       {!submitting && !error && status === "WRONG_ANSWER" && (
         <p className="result-guidance">Compare your output with the examples, then check how your solution handles edge cases.</p>
       )}

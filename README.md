@@ -110,8 +110,11 @@ DATABASE_URL=<DEVELOPMENT_DATABASE_CONNECTION>
 DIRECT_URL=<DIRECT_MIGRATION_CONNECTION>
 AUTH0_ISSUER_URL=https://<AUTH0_TENANT_DOMAIN>/
 AUTH0_AUDIENCE=<AUTH0_API_IDENTIFIER>
+DEMO_SUBMISSION_ALLOWED_SUBJECTS=<AUTH0_USER_SUBJECT_1>,<AUTH0_USER_SUBJECT_2>
 PORT=3000
 ```
+
+Set `DEMO_SUBMISSION_ALLOWED_SUBJECTS` to a comma-separated list of the invited users’ Auth0 user IDs (the exact token `sub` values). Full canonical owner keys from the same issuer are also accepted. An unset or empty list disables new submissions. Restart the backend after changing the list. Signed-in users can recheck access without signing out, and existing submission history stays available to its owner.
 
 From the repository root, run the following in a dedicated **API terminal**. The seed can be rerun without duplicating catalog entries and preserves the statement and cases for an existing Two Sum problem.
 
@@ -186,7 +189,8 @@ Send `Authorization: Bearer <AUTH0_USER_ACCESS_TOKEN>` on authenticated routes. 
 | --- | --- | --- | --- |
 | GET | `/api/problems` | Public | Search titles with `q`, filter by `difficulty` and `topic`, and paginate with `limit` (default 20, max 100) and `offset`. Returns `problems`, `total`, and `nextOffset`. |
 | GET | `/api/problems/:id` | Public | Get the statement, resource limits, and public examples by stored problem ID. |
-| POST | `/api/submission` | Auth0 user | Accept `problemId`, `code`, and `language` (`CPP`, `PYTHON`, or `JAVASCRIPT`, case-insensitive). Respond with HTTP 202 and `{ message, submissionId, status }` after commit. |
+| GET | `/api/me` | Auth0 user | Return `{ canSubmit }` for the current user. |
+| POST | `/api/submission` | Invited Auth0 user | Accept `problemId`, `code`, and `language` (`CPP`, `PYTHON`, or `JAVASCRIPT`, case-insensitive). Respond with HTTP 202 and `{ message, submissionId, status }` after commit. A valid user without access receives HTTP 403 with code `SUBMISSION_ACCESS_REQUIRED`. |
 | GET | `/api/submission` | Auth0 user | List the owner’s submissions, newest first with ID as the tiebreaker. Supports `status`, `offset`, and `limit` (default 20, capped at 50). Returns `submissions`, `total`, and `nextOffset`. Each row has `id`, `status`, `isFinal`, `language`, `createdAt`, `problemId`, and `problemTitle`. |
 | GET | `/api/submission/:id` | Auth0 user | Get `submissionId`, `problemId`, `status`, `isFinal`, `language`, `createdAt`, and `code` for the owner. Use `?view=status` to omit code when polling. |
 

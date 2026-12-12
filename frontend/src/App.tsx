@@ -1,6 +1,7 @@
 import { lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { WorkspaceFallback } from "./components/WorkspaceFallback";
+import { SubmissionAccessProvider } from "./hooks/SubmissionAccess";
 import { useTheme } from "./hooks/useTheme";
 import { ProblemListPage } from "./pages/ProblemListPage";
 import { SubmissionsPage } from "./pages/SubmissionsPage";
@@ -26,15 +27,17 @@ const ProblemWorkspacePage = lazy(async () => {
 export function App() {
   const theme = useTheme();
   return (
-    <Routes>
-      <Route path="/" element={<ProblemListPage {...theme} />} />
-      <Route path="/submissions" element={<SubmissionsPage {...theme} />} />
-      <Route path="/problems/:problemId" element={
-        <Suspense fallback={<WorkspaceFallback {...theme} />}>
-          <ProblemWorkspacePage {...theme} />
-        </Suspense>
-      } />
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <SubmissionAccessProvider>
+      <Routes>
+        <Route path="/" element={<ProblemListPage {...theme} />} />
+        <Route path="/submissions" element={<SubmissionsPage {...theme} />} />
+        <Route path="/problems/:problemId" element={
+          <Suspense fallback={<WorkspaceFallback {...theme} />}>
+            <ProblemWorkspacePage {...theme} />
+          </Suspense>
+        } />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </SubmissionAccessProvider>
   );
 }

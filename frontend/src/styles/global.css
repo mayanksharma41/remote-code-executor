@@ -256,6 +256,8 @@ html:has(.navbar-drawer[open]), body:has(.navbar-drawer[open]) { overflow: hidde
 .catalog-count { color: var(--muted); font-size: .88rem; font-variant-numeric: tabular-nums; }
 .catalog-clear { min-height: 44px; }
 .catalog-heading .catalog-clear { margin-left: auto; }
+.catalog-access-notice { margin: 0 0 16px; color: var(--muted); font-size: .88rem; }
+.request-access-link { color: var(--accent); font-weight: 650; text-decoration: underline; text-underline-offset: .18em; }
 .catalog-filters {
   display: grid;
   grid-template-columns: minmax(0, 2fr) repeat(2, minmax(0, 1fr));
@@ -399,6 +401,8 @@ html:has(.navbar-drawer[open]), body:has(.navbar-drawer[open]) { overflow: hidde
 .result-line { min-height: 30px; }
 .submit-action { margin-left: auto; }
 .result-guidance { margin-top: 8px; line-height: 1.4; }
+.result-guidance strong { color: var(--text); }
+.result-guidance .request-access-link { display: inline-flex; align-items: center; min-height: 24px; }
 .result-error { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 10px 0 3px; font-size: .88rem; }
 .result-error p { min-width: 0; overflow-wrap: anywhere; }
 .status-badge { display: inline-flex; align-items: center; gap: 7px; border-radius: 999px; padding: 5px 10px; font-weight: 700; animation: show-state 190ms ease-out; }

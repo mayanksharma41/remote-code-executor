@@ -15,8 +15,13 @@ function isFinal(status: SubmissionStatus) {
   return status !== "PENDING" && status !== "PROCESSING";
 }
 
-export function createApp(prisma: SubmissionDatabase, verifyOwner: VerifySubmissionOwner) {
+export function createApp(
+  prisma: SubmissionDatabase,
+  verifyOwner: VerifySubmissionOwner,
+  allowedSubmitters: ReadonlySet<string> = new Set(),
+) {
   const app = express();
+  const canSubmit = (owner: string) => allowedSubmitters.has(owner);
 
   app.use(cors());
   app.use(express.json());
@@ -103,12 +108,12 @@ export function createApp(prisma: SubmissionDatabase, verifyOwner: VerifySubmiss
     }
   });
 
-  app.use("/api/submission", async (req, res, next) => {
+  app.use(["/api/me", "/api/submission"], async (req, res, next) => {
+    res.set("Cache-Control", "private, no-store");
     const token = /^Bearer ([^\s,]+)$/i.exec(req.get("authorization") ?? "")?.[1];
     if (token) {
       try {
         res.locals.submissionOwner = await verifyOwner(token);
-        res.set("Cache-Control", "private, no-store");
         return next();
       } catch {
         // Token verification errors can contain sensitive context.
@@ -116,6 +121,10 @@ export function createApp(prisma: SubmissionDatabase, verifyOwner: VerifySubmiss
     }
     res.set("WWW-Authenticate", "Bearer");
     return res.status(401).json({ error: "Unauthorized" });
+  });
+
+  app.get("/api/me", (_req, res) => {
+    res.json({ canSubmit: canSubmit(res.locals.submissionOwner) });
   });
 
   app.get("/api/submission", async (req, res) => {
@@ -170,6 +179,12 @@ export function createApp(prisma: SubmissionDatabase, verifyOwner: VerifySubmiss
   app.post("/api/submission", async (req: Request, res: Response) => {
     try {
       const userId = res.locals.submissionOwner as string;
+      if (!canSubmit(userId)) {
+        return res.status(403).json({
+          error: "Code execution is invite-only.",
+          code: "SUBMISSION_ACCESS_REQUIRED",
+        });
+      }
       const { problemId, code, language } = req.body ?? {};
 
       // 1. Verify required payload parameters exist

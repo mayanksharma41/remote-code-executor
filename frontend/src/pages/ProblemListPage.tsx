@@ -4,10 +4,13 @@ import { errorMessage } from "../api/client";
 import { getProblems } from "../api/problems";
 import { difficulties, topics, type ProblemPage } from "../api/types";
 import { Header, type ThemeControls } from "../components/Header";
+import { RequestAccessLink } from "../components/RequestAccessLink";
+import { useSubmissionAccess } from "../hooks/SubmissionAccess";
 
 const pageSize = 5;
 
 export function ProblemListPage(theme: ThemeControls) {
+  const { state: access } = useSubmissionAccess();
   const [params, setParams] = useSearchParams();
   const searchInput = useRef<HTMLInputElement>(null);
   const search = (params.get("q") ?? "").slice(0, 100);
@@ -103,6 +106,9 @@ export function ProblemListPage(theme: ThemeControls) {
             <button className="button button-outline catalog-clear" type="button" onClick={clearFilters}>Clear filters</button>
           )}
         </div>
+        {(access === "anonymous" || access === "denied" || access === "rejected") && (
+          <p className="catalog-access-notice">Browse problems freely. Code execution is invite-only. <RequestAccessLink /></p>
+        )}
         <form className="catalog-filters" role="search" aria-label="Problem catalog" onSubmit={(event) => event.preventDefault()}>
           <label className="catalog-search">
             Search problems
