@@ -239,6 +239,9 @@ export function createApp(
         });
 
         return createdSubmission;
+      }, {
+        maxWait: 10_000,
+        timeout: 15_000,
       });
 
       if (!submission) {
