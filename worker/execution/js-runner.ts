@@ -73,6 +73,8 @@ export async function runJavaScriptTestCase(
       mode: 0o644,
       flag: "wx",
     });
+    // The worker may run with UMask=0077; set the actual file mode.
+    await chmod(sourcePath, 0o644);
 
     return await runDockerContainer({
       image: NODE_IMAGE,

@@ -88,13 +88,13 @@ export async function runCppSubmission(
     await chmod(workspacePath, 0o777);
 
     const sourcePath = join(workspacePath, "main.cpp");
-    const binaryPath = join(workspacePath, "main");
-
     await writeFile(sourcePath, sourceCode, {
       encoding: "utf8",
       mode: 0o644,
       flag: "wx",
     });
+    // The worker may run with UMask=0077; set the actual file mode.
+    await chmod(sourcePath, 0o644);
 
     // Stage 1: compile the submitted source code once.
     const compilation = await runDockerContainer({
@@ -131,10 +131,10 @@ export async function runCppSubmission(
       };
     }
 
-    // The executable is created by the container's non-root user.
-    // Make the workspace traversable and the binary executable.
+    // The compiler creates the executable as UID 10001, which also runs it.
+    // The host worker must not chmod a file owned by that container UID.
+    // Make the workspace traversable and remove its write permission for others.
     await chmod(workspacePath, 0o755);
-    await chmod(binaryPath, 0o755);
 
     const results: CppTestCaseResult[] = [];
 
